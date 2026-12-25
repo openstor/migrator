@@ -46,7 +46,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 ## 当前状态
 
-Phase 6 已从仓库搭建与项目身份定义开始。转换引擎、受支持源矩阵、事务日志、回滚与真实源验收套件尚未实现。详见 [Phase 6 状态](./docs/zh_CN/status.md)。
+Phase 6 已从仓库搭建与项目身份定义开始。[Phase 6 规范](./docs/specs/2026-12-25-openstor-migrator-spec.md) 已定义受支持源矩阵、语义转换、事务/回滚模型与强制真实源 Loop Device 端到端测试；转换引擎与测试编排尚未实现。详见 [Phase 6 状态](./docs/zh_CN/status.md)。
 
 ## 仓库布局
 

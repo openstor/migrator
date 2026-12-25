@@ -66,9 +66,11 @@ release claim.
 
 ## Current status
 
-Phase 6 has started with repository setup and project identity. The conversion engine,
-supported-source matrix, transaction journal, rollback, and real-source acceptance suite
-are not implemented yet. See [Phase 6 status](./docs/status.md) for the current boundary and
+Phase 6 has started with repository setup and project identity. The
+[Phase 6 specification](./docs/specs/2026-12-25-openstor-migrator-spec.md) defines the
+supported source matrix, semantic conversion, transaction/rollback model, and mandatory
+real-source loop-device end-to-end test; the conversion engine and test harness are not
+implemented yet. See [Phase 6 status](./docs/status.md) for the current boundary and
 the required gates.
 
 ## Repository layout
