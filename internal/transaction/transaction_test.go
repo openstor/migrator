@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/openstor/migrator/internal/convert"
@@ -75,7 +76,7 @@ func TestConvertVerifyAndCommitRollbackBoundary(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm()&0o077 != 0 {
+		if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 			t.Fatalf("%s permissions = %o, want 0600", p, st.Mode().Perm())
 		}
 	}
