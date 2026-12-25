@@ -1,0 +1,21 @@
+# Build outputs
+/migrator
+/migrator.exe
+/cover.out
+/coverage.txt
+*.test
+
+# Local release and evidence outputs
+/release/
+/reports/
+
+# Editor and OS files
+.DS_Store
+*~
+*.swp
+.idea/
+.vscode/
+
+# Python caches
+__pycache__/
+*.py[cod]
