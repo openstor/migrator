@@ -1,0 +1,89 @@
+# syntax=docker/dockerfile:1
+
+# Pinned Go 1.27.5 builder image (linux/amd64 manifest digest).
+FROM --platform=linux/amd64 golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS build
+
+ARG MINIO_REF=7aac2a2c5b7c882e68c1ce017d8256be2feea27f
+ARG OPENSTOR_REF=5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c
+ARG MIGRATOR_REF=local
+
+ENV CGO_ENABLED=0 \
+    GOTOOLCHAIN=local \
+    GOWORK=off
+
+RUN set -eu; \
+    test "$(printf %s "$MINIO_REF" | grep -E '^[0-9a-f]{40}$')"; \
+    test "$(printf %s "$OPENSTOR_REF" | grep -E '^[0-9a-f]{40}$')"; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends ca-certificates git; \
+    rm -rf /var/lib/apt/lists/*; \
+    mkdir -p /out/bin /out/licenses
+
+# Fetch and build the exact pinned MinIO source commit. No release binary is downloaded.
+RUN set -eu; \
+    mkdir -p /src/minio; \
+    cd /src/minio; \
+    git init -q; \
+    git remote add origin https://github.com/minio/minio; \
+    git fetch --no-tags --depth 1 origin "$MINIO_REF"; \
+    git checkout -q --detach FETCH_HEAD; \
+    SHORT=$(printf %s "$MINIO_REF" | cut -c1-12); \
+    go build -trimpath -p 2 -ldflags "-s -w \
+      -X github.com/minio/minio/cmd.Version=2026-12-24T00:00:00Z \
+      -X github.com/minio/minio/cmd.ReleaseTag=RELEASE.2026-12-24T00-00-00Z \
+      -X github.com/minio/minio/cmd.CommitID=$MINIO_REF \
+      -X github.com/minio/minio/cmd.ShortCommitID=$SHORT \
+      -X github.com/minio/minio/cmd.CopyrightYear=2026" \
+      -o /out/bin/minio .; \
+    go version -m /out/bin/minio > /out/bin/minio.buildinfo
+
+# Fetch and build the exact pinned OpenStor target commit. No release binary is downloaded.
+RUN set -eu; \
+    mkdir -p /src/openstor; \
+    cd /src/openstor; \
+    git init -q; \
+    git remote add origin https://github.com/openstor/openstor; \
+    git fetch --no-tags --depth 1 origin "$OPENSTOR_REF"; \
+    git checkout -q --detach FETCH_HEAD; \
+    go build -trimpath -p 2 -o /out/bin/openstor .; \
+    go version -m /out/bin/openstor > /out/bin/openstor.buildinfo
+
+# Build the migrator from the build context and the E2E driver from its pinned test module.
+COPY . /src/migrator
+RUN set -eu; \
+    cd /src/migrator; \
+    go build -trimpath -ldflags "-X github.com/openstor/migrator/cmd.Version=test-$MIGRATOR_REF" -o /out/bin/migrator .; \
+    go version -m /out/bin/migrator > /out/bin/migrator.buildinfo; \
+    cd /src/migrator/test/e2e/driver; \
+    go mod download; \
+    go build -trimpath -o /out/bin/driver .; \
+    go version -m /out/bin/driver > /out/bin/driver.buildinfo
+
+RUN set -eu; \
+    cp /src/minio/LICENSE /out/licenses/minio-LICENSE; \
+    cp /src/openstor/LICENSE /out/licenses/openstor-LICENSE; \
+    cp /src/openstor/NOTICE /out/licenses/openstor-NOTICE; \
+    cp /src/migrator/LICENSE /out/licenses/migrator-LICENSE; \
+    cp /src/migrator/NOTICE /out/licenses/migrator-NOTICE
+
+# Pinned minimal Debian runtime image (linux/amd64 manifest digest).
+FROM --platform=linux/amd64 debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+
+RUN set -eu; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      bash ca-certificates coreutils e2fsprogs openssl util-linux curl; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /out/bin/minio /usr/local/bin/minio
+COPY --from=build /out/bin/openstor /usr/local/bin/openstor
+COPY --from=build /out/bin/migrator /usr/local/bin/migrator
+COPY --from=build /out/bin/driver /usr/local/bin/driver
+COPY --from=build /out/bin/minio.buildinfo /out/bin/openstor.buildinfo \
+     /out/bin/migrator.buildinfo /out/bin/driver.buildinfo /opt/migrator-e2e/buildinfo/
+COPY --from=build /out/licenses /opt/migrator-e2e/licenses
+COPY test/e2e/sources.json /opt/migrator-e2e/sources.json
+COPY test/e2e/run-e2e.sh /opt/migrator-e2e/run-e2e.sh
+RUN chmod 0755 /opt/migrator-e2e/run-e2e.sh
+
+ENTRYPOINT ["/opt/migrator-e2e/run-e2e.sh"]

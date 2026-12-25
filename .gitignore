@@ -4,6 +4,7 @@
 /cover.out
 /coverage.txt
 *.test
+!Dockerfile.test
 
 # Local release and evidence outputs
 /release/

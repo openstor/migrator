@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/openstor/migrator/internal/convert"
@@ -71,7 +72,7 @@ func readSecretFile(path, envName string) (string, error) {
 	if st.Mode()&os.ModeSymlink != 0 || !st.Mode().IsRegular() {
 		return "", fmt.Errorf("secret file %s must be a regular non-symlink file", path)
 	}
-	if st.Mode().Perm()&0o077 != 0 {
+	if runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 		return "", fmt.Errorf("secret file %s must not be accessible by group or others (chmod 600)", path)
 	}
 	data, err := os.ReadFile(path)

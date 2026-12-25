@@ -82,7 +82,7 @@ and topology. Floating `main` is never accepted without an exact commit pin.
 | Erasure geometry | Valid geometry accepted by both source and `pkg/osxl`; mandatory E2E fixture uses the pinned MinIO default (`2` data + `2` parity on four drives) |
 | Data layout | Standard `bucket/object/xl.meta` plus `bucket/object/<dataDir>/part.N` data directories, and inline data in `xl.meta` |
 | Source availability | Cleanly stopped, offline, read-only-consistent; all four drives present |
-| Initial target OpenStor commit | `248b2f91ce9fedd505538736cbe317036293d165` (pinned in `test/e2e/sources.json`; built from source, no release binary) |
+| Initial target OpenStor commit | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (pinned in `test/e2e/sources.json`; built from source, no release binary) |
 | Target migrator | Built from the migrator commit under test with `pkg/osxl` and `pkg/migration` pinned by the module graph |
 
 A source deployment that does not match every row is rejected with an explicit

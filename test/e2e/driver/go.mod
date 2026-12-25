@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/minio/madmin-go/v3 v3.0.110
-	github.com/openstor/openstor v0.0.0-20261225041645-248b2f91ce9f
+	github.com/openstor/openstor v0.0.0-20261225045556-5de4f9c738e9
 	github.com/openstor/openstor-sdk/v8 v8.0.1
 )
 

@@ -78,7 +78,7 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
   post-commit-intent rollback refusal.
 - `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml`
   against pinned MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor
-  `248b2f91ce9fedd505538736cbe317036293d165`.
+  `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`.
 
 The four-node loop-device real-source E2E was executed locally and passed (`check`,
 `convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,

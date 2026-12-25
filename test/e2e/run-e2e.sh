@@ -404,7 +404,7 @@ main() {
   cat > "$REPORT_DIR/summary.txt" <<SUMMARY
 result=passed
 source_commit=7aac2a2c5b7c882e68c1ce017d8256be2feea27f
-target_commit=248b2f91ce9fedd505538736cbe317036293d165
+target_commit=5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c
 topology=4-node-4-loop-device
 checks=check,convert,verify,target-readback,notification,iam,quota,object-lock,mutation,restart
 SUMMARY

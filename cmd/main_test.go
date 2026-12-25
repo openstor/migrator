@@ -8,6 +8,7 @@ package cmd
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -48,8 +49,10 @@ func TestSecretFilePermissionsAndCredentials(t *testing.T) {
 	if err := os.WriteFile(p, []byte("key:value\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readSecretFile(p, ""); err == nil {
-		t.Fatal("expected loose secret file permissions rejection")
+	if runtime.GOOS != "windows" {
+		if _, err := readSecretFile(p, ""); err == nil {
+			t.Fatal("expected loose secret file permissions rejection")
+		}
 	}
 	if err := os.Chmod(p, 0o600); err != nil {
 		t.Fatal(err)

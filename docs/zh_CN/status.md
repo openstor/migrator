@@ -8,10 +8,10 @@
 
 - 项目身份：`migrator`（仓库 `openstor/migrator`，模块 `github.com/openstor/migrator`，二进制 `migrator`）。
 - AGPL-3.0 许可证、`NOTICE` 与[来源账本](../provenance.md)。
-- target-owned `github.com/openstor/openstor/pkg/migration` 契约（固定 OpenStor commit `248b2f91ce9fedd505538736cbe317036293d165`）。
+- target-owned `github.com/openstor/openstor/pkg/migration` 契约（固定 OpenStor commit `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`）。
 - 严格 XL2 1.3 解析器、bitrot 校验、OSXL 1.0 转换、metadata/键映射、bucket/IAM/config/notification 转换与目标系统对象生成。
 - 事务 CLI `check`、`convert`、`verify`、`recover`、`rollback`，包含源数据备份、持久日志、staging、指纹重校验、前向恢复以及 COMMIT_INTENT 后拒绝回滚。
-- 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `248b2f91ce9fedd505538736cbe317036293d165` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
+- 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
 - metadata 映射/注入、notification/lifecycle/quota/config 转换、服务账号 token 重签、XL2 严格解码/签名、事务提交/回滚/前向恢复/指纹漂移的单元测试。
 
 ## 已执行证据
