@@ -37,7 +37,23 @@ PIDS=()
 LOOPS=()
 
 cleanup() {
+  local rc=$?
   set +e
+  if [ "$rc" -ne 0 ] && [ -d "$LOG_DIR" ] && [ -d "$REPORT_DIR" ]; then
+    mkdir -p "$REPORT_DIR/logs"
+    for f in "$LOG_DIR"/*; do
+      [ -f "$f" ] || continue
+      base=$(basename "$f")
+      sed -e "s|$ROOT_PASSWORD|<redacted>|g" \
+        -e "s|$MASTER_KEY_HEX|<redacted>|g" \
+        -e "s|$MASTER_KEY_B64|<redacted>|g" "$f" > "$REPORT_DIR/logs/$base"
+    done
+    for f in "$REPORT_DIR"/logs/*; do
+      echo "=== $(basename "$f") ===" >&2
+      tail -n 120 "$f" >&2
+    done
+    chmod -R a+rX "$REPORT_DIR" 2>/dev/null || true
+  fi
   for pid in "${PIDS[@]:-}"; do
     [ -n "$pid" ] && kill "$pid" 2>/dev/null
   done
@@ -86,7 +102,7 @@ wait_plain_http() {
 }
 
 prepare_workdir() {
-  rm -rf "$BACKING_DIR" "$SNAPSHOT_DIR" "$STATE_DIR" "$BACKUP_DIR" "$REPORT_DIR" "$SECRET_DIR" "$CERT_DIR" "$LOG_DIR" "$PID_DIR" "$MNT_BASE"
+  rm -rf "$BACKING_DIR" "$SNAPSHOT_DIR" "$STATE_DIR" "$BACKUP_DIR" "$REPORT_DIR" "$SECRET_DIR" "$CERT_DIR" "$LOG_DIR" "$PID_DIR" "$MOUNT_ROOT"
   mkdir -p "$BACKING_DIR" "$SNAPSHOT_DIR" "$STATE_DIR" "$BACKUP_DIR" "$REPORT_DIR" "$SECRET_DIR" "$CERT_DIR/CAs" "$LOG_DIR" "$PID_DIR" "$MOUNT_ROOT"
   chmod 0700 "$SECRET_DIR"
   cat > "$SECRET_DIR/masterkey" <<KEY
@@ -142,6 +158,7 @@ start_minio_node() {
   local append=${2:-no}
   local port=$((9000 + n))
   local console=$((9100 + n))
+  MINIO_CI_CD=1 \
   MINIO_ROOT_USER="$ROOT_USER" \
   MINIO_ROOT_PASSWORD="$ROOT_PASSWORD" \
   MINIO_KMS_SECRET_KEY="$MASTER_KEY_ID:$MASTER_KEY_B64" \
