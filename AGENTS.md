@@ -29,6 +29,8 @@ The migration engine must not be added until a dedicated specification defines t
 7. **Security:** treat source drives and metadata as untrusted input. Validate direct and wrapped reserved metadata prefixes, path confinement, symlinks, secret handling, manifest permissions, and secret-free logs.
 8. **No silent downgrade:** unsupported local SSE, remote-tier, transition, or policy states must not fall back to plaintext, dropped fields, or weaker authorization.
 
+User-facing documentation (operator guides, supported matrix summaries, and Kubernetes examples) lives in the sibling `openstor/website` repository under `content/topics/`. This repository keeps code-coupled documents: specifications, status, provenance, security policy, and the README. Update both in the same change when user-visible migration behavior changes.
+
 ## 4. Licensing and provenance
 
 - The repository is licensed under GNU AGPLv3; see `LICENSE` and `NOTICE`.

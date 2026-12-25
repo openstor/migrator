@@ -88,6 +88,9 @@ required. See [Phase 6 status](./docs/status.md) and [provenance](./docs/provena
 
 ## Usage
 
+The operator guide, supported-matrix summary, safety invariants, recovery workflow, and Kubernetes examples are published at https://openstor.dev/topics/migrator/.
+
+
 Build `migrator` and prepare four offline source drive roots:
 
 ```sh
