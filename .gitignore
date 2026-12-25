@@ -5,6 +5,8 @@
 /coverage.txt
 *.test
 !Dockerfile.test
+/test/e2e/driver/driver
+/test/e2e/driver/driver.exe
 
 # Local release and evidence outputs
 /release/
