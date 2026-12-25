@@ -31,7 +31,21 @@ MASTER_KEY_HEX="6368616e676520746869732070617373776f726420746f206120736563726574
 MASTER_KEY_B64="Y2hhbmdlIHRoaXMgcGFzc3dvcmQgdG8gYSBzZWNyZXQ="
 WEBHOOK_PORT="${E2E_WEBHOOK_PORT:-18080}"
 WEBHOOK_ADDR="127.0.0.1:$WEBHOOK_PORT"
-CERT_HOST="127.0.0.1"
+
+detect_cert_host() {
+  local host=""
+  if [ -f /.dockerenv ] || [ -f /run/.containerenv ] || [ -n "${KUBERNETES_SERVICE_HOST:-}" ]; then
+    host="$(ip -4 -o addr show scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]; exit}')"
+    if [ -z "$host" ] || [[ "$host" == 127.* ]]; then
+      echo "unable to determine a non-loopback container IPv4 address" >&2
+      return 1
+    fi
+  else
+    host="127.0.0.1"
+  fi
+  printf '%s' "$host"
+}
+CERT_HOST="${E2E_CERT_HOST:-$(detect_cert_host)}"
 
 PIDS=()
 LOOPS=()
@@ -114,10 +128,14 @@ KEY
 }
 
 setup_tls() {
+  local san="IP:$CERT_HOST"
+  if [ "$CERT_HOST" != "127.0.0.1" ]; then
+    san="$san,IP:127.0.0.1"
+  fi
   openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout "$CERT_DIR/private.key" -out "$CERT_DIR/public.crt" \
     -days 2 -subj "/CN=$CERT_HOST" \
-    -addext "subjectAltName=IP:$CERT_HOST" >/dev/null 2>&1
+    -addext "subjectAltName=$san" >/dev/null 2>&1
   cp "$CERT_DIR/public.crt" "$CERT_DIR/CAs/public.crt"
   chmod 0644 "$CERT_DIR/public.crt" "$CERT_DIR/CAs/public.crt"
   chmod 0600 "$CERT_DIR/private.key"
