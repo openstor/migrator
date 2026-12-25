@@ -18,7 +18,7 @@ The migrator handles untrusted source drives, metadata, configuration, IAM state
 - Rollback after target boot or mutation, or lost source data after a failed run.
 - Failure to preserve the one-way Apache-2.0/AGPL-3.0 repository and release boundary.
 
-The project is currently a scaffold and is not approved for production migration.
+The initial supported matrix has local loop-device E2E evidence, but no released version is approved for production migration.
 
 ## Supported versions
 

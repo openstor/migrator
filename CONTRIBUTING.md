@@ -4,7 +4,7 @@
 
 English is the canonical language for code, comments, tests, documentation, and commits. Preserve copyright headers, `LICENSE`, `NOTICE`, and historical attribution.
 
-This repository is in initial Phase 6 scaffolding. Before adding conversion behavior, read the project [engineering guide](AGENTS.md) and wait for the dedicated migrator specification to define the supported-source matrix, metadata mapping, transaction model, and acceptance gates.
+Before changing conversion behavior, read the project [engineering guide](AGENTS.md) and the [Phase 6 specification](docs/specs/2026-12-25-openstor-migrator-spec.md). Add negative tests for every rejected format, metadata state, or unsupported feature; unsupported input must fail before the first write. Run `make check` and, for source/format changes, the real-source loop-device E2E harness.
 
 Before opening a change:
 

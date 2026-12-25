@@ -20,8 +20,9 @@ It is a separate repository from the Apache-2.0 [OpenStor server](https://github
 and shares only the public `github.com/openstor/openstor/pkg/osxl` format package.
 
 > [!IMPORTANT]
-> This repository is in its initial Phase 6 scaffold. Conversion commands are not
-> implemented yet. Do not use it against production data.
+> This repository implements the initial Phase 6 supported matrix only. Read the
+> [specification](./docs/specs/2026-12-25-openstor-migrator-spec.md) and run
+> `migrator check` before conversion. Unsupported states fail closed.
 
 ## Project identity
 
@@ -30,14 +31,15 @@ and shares only the public `github.com/openstor/openstor/pkg/osxl` format packag
 - Go module: `github.com/openstor/migrator`
 - Binary: `migrator`
 - Target format: OSXL 1.0 through the public `github.com/openstor/openstor/pkg/osxl` package
+  and the target-owned `github.com/openstor/openstor/pkg/migration` contract
 - License: GNU Affero General Public License v3.0 (AGPL-3.0)
 
 ## Relationship to OpenStor
 
 The migrator is deliberately isolated from the Apache-2.0 OpenStor product family:
 
-- `openstor/migrator` may import the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`
-  package and other explicitly approved public contracts.
+- `openstor/migrator` may import only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`
+  and `github.com/openstor/openstor/pkg/migration` contracts.
 - It must not import OpenStor `internal/` packages, duplicate internal persistence schemas,
   or copy server internals.
 - `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and `openstor-kits` never import,
@@ -66,20 +68,58 @@ release claim.
 
 ## Current status
 
-Phase 6 has started with repository setup and project identity. The
-[Phase 6 specification](./docs/specs/2026-12-25-openstor-migrator-spec.md) defines the
-supported source matrix, semantic conversion, transaction/rollback model, and mandatory
-real-source loop-device end-to-end test; the conversion engine and test harness are not
-implemented yet. See [Phase 6 status](./docs/status.md) for the current boundary and
-the required gates.
+The initial supported matrix and real-source loop-device E2E harness are implemented:
+
+- Strict XL2 1.3 parsing, OSXL 1.0 conversion through `pkg/osxl`, metadata key/table
+  mapping, bucket/IAM/config/notification conversion, and target system-object generation
+  through `pkg/migration`.
+- Transactional CLI: `check`, `convert`, `verify`, `recover`, and `rollback` with
+  source-preserving backup, durable journal, staged commit, fingerprint revalidation, and
+  post-commit-intent rollback refusal.
+- `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml`
+  against pinned MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor
+  `248b2f91ce9fedd505538736cbe317036293d165`.
+
+The four-node loop-device real-source E2E was executed locally and passed (`check`,
+`convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,
+quota, object lock, mutation, and restart). The GitHub Actions E2E workflow and container
+image build have not been executed yet; legal/provenance release sign-off is also still
+required. See [Phase 6 status](./docs/status.md) and [provenance](./docs/provenance.md).
+
+## Usage
+
+Build `migrator` and prepare four offline source drive roots:
+
+```sh
+go build -o migrator .
+./migrator check --source-root /mnt/src/disk1 --source-root /mnt/src/disk2 \
+  --source-root /mnt/src/disk3 --source-root /mnt/src/disk4 \
+  --master-key-file /secure/master.key --target-root-credentials-file /secure/target.creds
+./migrator convert --source-root /mnt/src/disk1 --source-root /mnt/src/disk2 \
+  --source-root /mnt/src/disk3 --source-root /mnt/src/disk4 \
+  --state-dir /secure/migrator-state --backup-dir /secure/migrator-backup \
+  --master-key-file /secure/master.key --target-root-credentials-file /secure/target.creds
+./migrator verify --state-dir /secure/migrator-state
+./migrator recover --state-dir /secure/migrator-state [--commit]
+./migrator rollback --state-dir /secure/migrator-state
+```
+
+Secret files must be regular non-symlink files with no group/other permissions (mode
+`0600`). Environment alternatives are `OPENSTOR_MIGRATOR_MASTER_KEY`,
+`OPENSTOR_MIGRATOR_SOURCE_CREDENTIALS`, and
+`OPENSTOR_MIGRATOR_TARGET_ROOT_CREDENTIALS`. `rollback` is refused after
+`COMMIT_INTENT`; `recover --commit` rolls a fully staged transaction forward.
 
 ## Repository layout
 
-- `main.go` and `cmd/` — CLI entry point; currently provides version and help scaffolding.
-- `docs/` — project status, architecture, and migration specifications.
-- `.github/` — workflow, issue templates, and project banner.
+- `main.go`, `cmd/` — CLI entry point and secret-file handling.
+- `internal/source/xl2/` — strict pinned XL2 1.3 parser and bitrot verification.
+- `internal/convert/` — fail-closed metadata/object/system-document conversion.
+- `internal/transaction/` — backup, journal, staging, commit, recovery, and rollback.
+- `test/e2e/` — driver, pinned source manifest, and loop-device E2E runner.
+- `Dockerfile.test`, `.github/workflows/e2e.yml` — build-from-source real-source E2E.
+- `docs/` — specification, status, and provenance ledger.
 - `LICENSE`, `NOTICE` — AGPL-3.0 license and provenance notices.
-- `go.mod` — Go 1.27.5 module definition.
 
 ## Development
 
@@ -89,6 +129,7 @@ Use Go 1.27.5 or newer:
 go build ./...
 go test ./...
 go vet ./...
+make check
 ```
 
 Run `migrator --version` after `go build -o migrator .`.
@@ -99,8 +140,9 @@ Report suspected vulnerabilities privately through [SECURITY.md](./SECURITY.md).
 ## License and provenance
 
 OpenStor Migrator is licensed under the [GNU Affero General Public License v3.0](./LICENSE).
-See [`NOTICE`](./NOTICE) for the license rationale, upstream MinIO AGPLv3 provenance, and
-the Apache-2.0 notice for the public OSXL package it consumes.
+See [`NOTICE`](./NOTICE) and [`docs/provenance.md`](./docs/provenance.md) for the license
+rationale, upstream MinIO AGPLv3 provenance, and the Apache-2.0 notices for the public
+`pkg/osxl` and `pkg/migration` contracts it consumes.
 
 OpenStor Migrator is an independent project and is not affiliated with, endorsed by, or
 sponsored by MinIO or any upstream project.

@@ -48,6 +48,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Boundary and provenance checks
+        if: runner.os == 'Linux'
+        run: bash scripts/check-boundary.sh
+
       - name: Check formatting
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)"

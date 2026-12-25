@@ -2,7 +2,7 @@ BINARY := migrator
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo devel)
 LDFLAGS := -X github.com/openstor/migrator/cmd.Version=$(VERSION)
 
-.PHONY: all build test vet fmt check clean
+.PHONY: all build test vet fmt boundary check clean
 
 all: build
 
@@ -18,7 +18,10 @@ vet:
 fmt:
 	gofmt -l .
 
-check: vet test
+boundary:
+	bash scripts/check-boundary.sh
+
+check: vet test boundary
 	@test -z "$$(gofmt -l .)" || (echo "gofmt needed"; gofmt -l .; exit 1)
 	git diff --check
 

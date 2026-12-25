@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "source": {
+    "repository": "https://github.com/minio/minio",
+    "commit": "7aac2a2c5b7c882e68c1ce017d8256be2feea27f"
+  },
+  "target": {
+    "repository": "https://github.com/openstor/openstor",
+    "commit": "248b2f91ce9fedd505538736cbe317036293d165"
+  },
+  "topology": {
+    "platform": "linux/amd64",
+    "nodes": 4,
+    "drives_per_node": 1,
+    "pool_count": 1,
+    "set_count": 1,
+    "drive_count": 4,
+    "distribution_algo": "SIPMOD+PARITY"
+  }
+}

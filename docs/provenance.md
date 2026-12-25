@@ -1,0 +1,21 @@
+# Provenance ledger
+
+OpenStor Migrator is licensed under GNU AGPLv3. The following AGPLv3-derived or
+generated material is present in this repository. Source reference commit:
+`https://github.com/minio/minio` at
+`7aac2a2c5b7c882e68c1ce017d8256be2feea27f` (MinIO, Inc., GNU AGPLv3).
+
+| File(s) | Upstream reference | Modification summary |
+| --- | --- | --- |
+| `internal/source/xl2/parse.go`, `signature.go`, `types.go` | `cmd/xl-storage-format-v2.go`, `cmd/xl-storage-format-v2-legacy.go`, `cmd/xl-storage-meta-inline.go` | Independent AGPLv3 Go implementation of the pinned XL2 1.3 envelope, strict MessagePack allowlists, canonical signature algorithm, and inline data validation. No repair path. |
+| `internal/source/xl2/object.go` | `cmd/xl-storage-format-v2.go`, `cmd/bitrot-streaming.go`, `cmd/xl-storage.go` | Independent bitrot verification and erasure reconstruction of inline/system-object data for migration validation. |
+| `internal/convert/minio_defaults.go` | Generated from MinIO `internal/config` default configuration at the pinned commit | Static default-value table used only to distinguish inactive MinIO defaults from active unsupported settings. |
+| `internal/convert/keymap.go`, `notification.go`, `lifecycle.go`, `sourceformats.go`, `kms.go`, `serverconfig.go` | MinIO format and configuration definitions at the pinned commit | Independent strict converters for metadata keys, Webhook ARNs, lifecycle/notification XML, IAM/format/config system documents, quota normalization, and source KMS/root-credential decryption. |
+| `internal/convert/object.go`, `convert.go`, `types.go` | OpenStor public `pkg/osxl` and `pkg/migration` contracts | Conversion orchestration; target OSXL and system documents are encoded only through the public Apache-2.0 target packages. |
+
+Third-party Go modules are pinned in `go.mod`/`go.sum`; their own licenses apply.
+The test-only driver module under `test/e2e/driver` also uses public OpenStor
+SDK/Admin modules and a test client dependency; it is not part of the `migrator`
+binary. Target OpenStor packages remain Apache-2.0; their LICENSE/NOTICE files are
+copied into `Dockerfile.test` test artifacts. Legal review and sign-off remain a
+release gate.

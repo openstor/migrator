@@ -42,19 +42,13 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 本工具用于读取 MinIO 的存储元数据与系统状态并转换为 OpenStor 的 OSXL 1.0 格式。定义较新源格式和转换语义的 MinIO 版本使用 GNU AGPLv3，迁移工具的转换代码可能复用或改编这些 AGPLv3 代码及格式定义。将迁移工具以 AGPL-3.0 发布，可以使其与上游材料的 copyleft 义务保持一致，同时让 Apache-2.0 的 OpenStor 服务端、SDK、CLI 与 kits 不引入 AGPLv3 代码。
 
-依赖边界是单向的：迁移工具只导入公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl` 包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
+依赖边界是单向的：迁移工具只导入公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl` 与 `github.com/openstor/openstor/pkg/migration` 契约包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
 
 ## 当前状态
 
-Phase 6 已从仓库搭建与项目身份定义开始。[Phase 6 规范](./docs/specs/2026-12-25-openstor-migrator-spec.md) 已定义受支持源矩阵、语义转换、事务/回滚模型与强制真实源 Loop Device 端到端测试；转换引擎与测试编排尚未实现。详见 [Phase 6 状态](./docs/zh_CN/status.md)。
+初始受支持矩阵与真实源 Loop Device 端到端测试编排已实现：严格 XL2 1.3 解析、通过 `pkg/osxl` 转换为 OSXL 1.0、metadata 键映射、bucket/IAM/config/notification 转换、通过 `pkg/migration` 生成目标系统对象，以及 `check`、`convert`、`verify`、`recover`、`rollback` 事务 CLI。
 
-## 仓库布局
-
-- `main.go` 与 `cmd/`：CLI 入口，目前仅提供版本与帮助骨架。
-- `docs/`：项目状态、架构与迁移规范。
-- `.github/`：工作流、issue 模板与项目横幅。
-- `LICENSE`、`NOTICE`：AGPL-3.0 许可证与来源说明。
-- `go.mod`：Go 1.27.5 模块定义。
+四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。GitHub Actions E2E 工作流与容器镜像构建尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
 
 ## 开发
 

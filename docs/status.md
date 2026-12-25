@@ -2,30 +2,28 @@
 
 [简体中文](zh_CN/status.md)
 
-Current stage: the Phase 6 specification is complete; conversion implementation has not started.
+Current stage: initial Phase 6 implementation is complete for the pinned source/target matrix; real-source loop-device E2E passed locally.
 
 ## Completed
 
 - Project identity: `migrator` (repository `openstor/migrator`, module `github.com/openstor/migrator`, binary `migrator`).
-- AGPL-3.0 license and provenance notices, with the one-way boundary to the Apache-2.0 OpenStor product repositories.
-- Minimal buildable CLI scaffold (version and help only), basic tests, and CI.
-- README, engineering guide, security policy, contribution guide, and issue/PR templates.
-- [Phase 6 normative specification](specs/2026-12-25-openstor-migrator-spec.md), including:
-  - initial pinned MinIO `main` four-node/one-loop-device-per-node source matrix;
-  - strict XL2 1.3 → OSXL 1.0 semantic metadata conversion and rejection rules;
-  - target-owned `pkg/migration` system-document/system-object contract;
-  - source-preserving backup, durable journal, forward recovery, and rollback boundaries;
-  - mandatory `Dockerfile.test` real-source E2E using loop devices and OpenStor readback;
-  - GitHub Actions `ubuntu-latest` resource limits and cleanup design;
-  - AGPL/Apache-2.0 provenance and release-isolation gates.
+- AGPL-3.0 license, `NOTICE`, and [provenance ledger](provenance.md).
+- Target-owned `github.com/openstor/openstor/pkg/migration` contract (pinned OpenStor commit `248b2f91ce9fedd505538736cbe317036293d165`).
+- Strict XL2 1.3 parser, bitrot verification, OSXL 1.0 conversion, metadata/key mapping, bucket/IAM/config/notification conversion, and target system-object generation.
+- Transactional CLI `check`, `convert`, `verify`, `recover`, `rollback` with source-preserving backup, durable journal, staging, fingerprint revalidation, forward recovery, and post-commit-intent rollback refusal.
+- `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml` pinned to MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor `248b2f91ce9fedd505538736cbe317036293d165`.
+- Unit tests for metadata mapping/injection, notification/lifecycle/quota/config conversion, service-account token re-signing, XL2 strict decoding/signatures, and transaction commit/rollback/forward-recovery/fingerprint-drift behavior.
 
-## Not started
+## Executed evidence
 
-- Target-owned `github.com/openstor/openstor/pkg/migration` implementation.
-- Source XL2 1.3 parser, OSXL converter, metadata/key mapping, and system metadata conversion.
-- Transactional CLI (`check`, `convert`, `verify`, `recover`, `rollback`).
-- `Dockerfile.test`, loop-device cluster harness, test driver, and real-source E2E workflow.
-- Fault-injection, negative matrix, SBOM/provenance verification, and legal/provenance sign-off.
+- Local Linux loop-device four-node real-source E2E: **passed** (check, convert, verify, OpenStor 4-node readback, IAM/service accounts, Webhook notification, quota, object lock, mutation, restart).
+- `GOWORK=off go test ./...`, `go build ./...`, `go vet ./...`, `git diff --check`: **passed**.
+
+## Not verified / outstanding gates
+
+- `.github/workflows/e2e.yml` and `Dockerfile.test` image build have not been executed in GitHub Actions or Docker in this environment.
+- SBOM generation and full release-artifact/license/container isolation checks are not yet automated.
+- Legal/provenance release sign-off is still required before any public release or compatibility claim.
 
 ## Required gates
 

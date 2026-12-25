@@ -2,30 +2,28 @@
 
 [English](../status.md) · 简体中文
 
-当前阶段：Phase 6 规范已完成，迁移实现尚未开始。
+当前阶段：固定源/目标矩阵的 Phase 6 初始实现已完成；真实源 Loop Device 端到端测试已在本地通过。
 
 ## 已完成
 
-- 项目名称与身份：`migrator`（仓库 `openstor/migrator`，模块 `github.com/openstor/migrator`，二进制 `migrator`）。
-- AGPL-3.0 许可证与来源说明，以及与 Apache-2.0 OpenStor 产品系列的单向边界。
-- 最小可构建 CLI 骨架（仅版本与帮助）、基础测试与 CI。
-- README、工程指南、安全策略、贡献指南与 issue/PR 模板。
-- [Phase 6 规范](../specs/2026-12-25-openstor-migrator-spec.md)，包含：
-  - 初始固定 MinIO `main` 四节点、每节点单 Loop Device 的受支持源矩阵；
-  - 严格的 XL2 1.3 → OSXL 1.0 语义 metadata 转换与拒绝规则；
-  - target-owned `pkg/migration` 系统文档/系统对象契约；
-  - 源数据备份、持久日志、前向恢复与回滚边界；
-  - 使用 Loop Device 的强制 `Dockerfile.test` 真实源端到端测试与 OpenStor 回读；
-  - GitHub Actions `ubuntu-latest` 资源预算与清理设计；
-  - AGPL/Apache-2.0 来源与发布隔离门槛。
+- 项目身份：`migrator`（仓库 `openstor/migrator`，模块 `github.com/openstor/migrator`，二进制 `migrator`）。
+- AGPL-3.0 许可证、`NOTICE` 与[来源账本](../provenance.md)。
+- target-owned `github.com/openstor/openstor/pkg/migration` 契约（固定 OpenStor commit `248b2f91ce9fedd505538736cbe317036293d165`）。
+- 严格 XL2 1.3 解析器、bitrot 校验、OSXL 1.0 转换、metadata/键映射、bucket/IAM/config/notification 转换与目标系统对象生成。
+- 事务 CLI `check`、`convert`、`verify`、`recover`、`rollback`，包含源数据备份、持久日志、staging、指纹重校验、前向恢复以及 COMMIT_INTENT 后拒绝回滚。
+- 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `248b2f91ce9fedd505538736cbe317036293d165` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
+- metadata 映射/注入、notification/lifecycle/quota/config 转换、服务账号 token 重签、XL2 严格解码/签名、事务提交/回滚/前向恢复/指纹漂移的单元测试。
 
-## 尚未开始
+## 已执行证据
 
-- `github.com/openstor/openstor/pkg/migration` target-owned 契约实现。
-- XL2 1.3 源解析器、OSXL 转换器、metadata/key 映射与系统 metadata 转换。
-- 事务化 CLI（`check`、`convert`、`verify`、`recover`、`rollback`）。
-- `Dockerfile.test`、Loop Device 集群测试编排、测试驱动与真实源端到端 workflow。
-- 故障注入、负向测试矩阵、SBOM/来源校验以及法务/来源签核。
+- 本地 Linux 四节点 Loop Device 真实源端到端测试：**通过**（check、convert、verify、OpenStor 四节点回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。
+- `GOWORK=off go test ./...`、`go build ./...`、`go vet ./...`、`git diff --check`：**通过**。
+
+## 未验证 / 待完成门槛
+
+- `.github/workflows/e2e.yml` 与 `Dockerfile.test` 镜像构建尚未在 GitHub Actions 或 Docker 中执行。
+- SBOM 生成以及完整发布制品/许可证/容器隔离检查尚未自动化。
+- 公开发布或兼容性声明前仍需完成法务/来源签核。
 
 ## 必须满足的门槛
 

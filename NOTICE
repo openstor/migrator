@@ -13,17 +13,19 @@ and migrator conversion code may reuse or adapt AGPLv3-licensed MinIO code and
 format definitions. The migrator is therefore kept in a separate AGPLv3
 repository, isolated from the Apache-2.0 OpenStor server family.
 
-No MinIO source code is included in this initial scaffold. When source code,
-fixtures, or generated derivatives from MinIO are added, preserve their
-original copyright headers, license notices, and file-level provenance.
+MinIO-derived AGPLv3 material is present in the XL2 parser, conversion tables,
+and format handling. The upstream reference is MinIO, Inc., commit
+7aac2a2c5b7c882e68c1ce017d8256be2feea27f, licensed under GNU AGPLv3. See
+docs/provenance.md for the file-level ledger and modification summaries.
 
 Apache-2.0 dependency boundary
 ------------------------------
 The migrator imports only public contracts from the Apache-2.0 OpenStor server
-repository. The initial contract is github.com/openstor/openstor/pkg/osxl,
-licensed under the Apache License, Version 2.0. Its copyright and NOTICE
-materials remain in the openstor/openstor repository and must be preserved in
-any distribution that includes that code.
+repository: github.com/openstor/openstor/pkg/osxl and
+github.com/openstor/openstor/pkg/migration, licensed under the Apache License,
+Version 2.0. Their copyright and NOTICE materials remain in the
+openstor/openstor repository and are included in test/release artifacts that
+carry that code.
 
 The dependency direction is one-way: openstor/migrator may import public
 Apache-2.0 OpenStor packages, while openstor/openstor, openstor-cli,

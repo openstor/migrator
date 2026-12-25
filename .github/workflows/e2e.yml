@@ -1,0 +1,99 @@
+name: Real-source E2E
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      minio_ref:
+        description: Pinned MinIO source commit (40 lowercase hex)
+        required: false
+        type: string
+      openstor_ref:
+        description: Pinned OpenStor target commit (40 lowercase hex)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-source-e2e:
+    name: Real MinIO -> migrator -> OpenStor (loop devices)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Preflight loop-device support
+        run: |
+          set -euo pipefail
+          sudo modprobe loop || true
+          test -e /dev/loop-control || { echo "loop-control unavailable"; exit 1; }
+          df -h /
+          free -h
+
+      - name: Prepare host work volume
+        id: work
+        run: |
+          set -euo pipefail
+          work="${{ runner.temp }}/migrator-e2e"
+          rm -rf "$work"
+          mkdir -p "$work"
+          echo "dir=$work" >> "$GITHUB_OUTPUT"
+
+      - name: Build pinned test image
+        env:
+          MINIO_REF: ${{ inputs.minio_ref || '7aac2a2c5b7c882e68c1ce017d8256be2feea27f' }}
+          OPENSTOR_REF: ${{ inputs.openstor_ref || '248b2f91ce9fedd505538736cbe317036293d165' }}
+        run: |
+          set -euo pipefail
+          docker build \
+            --file Dockerfile.test \
+            --build-arg "MINIO_REF=$MINIO_REF" \
+            --build-arg "OPENSTOR_REF=$OPENSTOR_REF" \
+            --build-arg "MIGRATOR_REF=${GITHUB_SHA}" \
+            --tag openstor-migrator-e2e:${GITHUB_SHA} \
+            .
+          df -h /
+
+      - name: Run real-source E2E in privileged container
+        run: |
+          set -euo pipefail
+          work="${{ steps.work.outputs.dir }}"
+          docker run --rm --privileged \
+            --name openstor-migrator-e2e \
+            -v "$work:/work" \
+            openstor-migrator-e2e:${GITHUB_SHA}
+
+      - name: Cleanup loop devices and mounts
+        if: always()
+        run: |
+          set +e
+          sudo umount -R /mnt/migrator-e2e 2>/dev/null || true
+          for loop in $(sudo losetup -a 2>/dev/null | awk -F: '/migrator-e2e/ {print $1}'); do
+            sudo losetup -d "$loop" || true
+          done
+          docker rm -f openstor-migrator-e2e 2>/dev/null || true
+
+      - name: Upload credential-free E2E evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: migrator-e2e-evidence
+          path: ${{ steps.work.outputs.dir }}/artifacts
+          if-no-files-found: error
+
+      - name: Remove host work volume
+        if: always()
+        run: sudo rm -rf "${{ steps.work.outputs.dir }}" || true
