@@ -107,6 +107,14 @@ quota, object lock, mutation, and restart). The GitHub Actions E2E workflow and 
 image build have not been executed yet; legal/provenance release sign-off is also still
 required. See [Phase 6 status](./docs/status.md) and [provenance](./docs/provenance.md).
 
+- **Target contract pin:** the migrator module pins
+  `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` (commit
+  `d435b92230d6`) for the public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
+  `pkg/bucket/object/lock` validation packages. That target commit is currently
+  unpublished and may not be resolvable from public Go module proxies; resolving or
+  building against it requires access to the pinned OpenStor source/workspace cache
+  until it is published. Verify public proxy availability before use.
+
 ## Usage
 
 The operator guide, supported-matrix summary, safety invariants, recovery workflow, and Kubernetes examples are published at https://openstor.dev/topics/migrator/.
