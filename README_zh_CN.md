@@ -14,7 +14,7 @@
 
 </div>
 
-OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 MinIO 部署及其磁盘元数据转换为 OpenStor 原生的 **OSXL 1.0** 格式。它独立于 Apache-2.0 许可的 [OpenStor 服务端](https://github.com/openstor/openstor)，只共享公开的 `github.com/openstor/openstor/pkg/osxl` 格式包。
+OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 MinIO 部署及其磁盘元数据转换为 OpenStor 原生的 **OSXL 1.0** 格式。它独立于 Apache-2.0 许可的 [OpenStor 服务端](https://github.com/openstor/openstor)，只共享公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl`、`github.com/openstor/openstor/pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包。
 
 > [!IMPORTANT]
 > 当前仓库处于 Phase 6 的初始项目搭建阶段，迁移命令尚未实现。请勿将其用于生产数据。
@@ -25,7 +25,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 - 项目名称：**OpenStor Migrator**（`migrator`）
 - Go 模块：`github.com/openstor/migrator`
 - 二进制：`migrator`
-- 目标格式：通过公开包 `github.com/openstor/openstor/pkg/osxl` 生成 OSXL 1.0
+- 目标格式：通过公开包 `github.com/openstor/openstor/pkg/osxl` 与 `pkg/migration` 契约生成 OSXL 1.0，并由公开 `pkg/s3/checksum` 与 `pkg/bucket/object/lock` 编解码包校验目标元数据
 - 许可证：GNU Affero General Public License v3.0（AGPL-3.0）
 
 ## 与 OpenStor 的关系
@@ -66,6 +66,6 @@ go vet ./...
 
 ## 许可证与来源
 
-OpenStor Migrator 使用 [GNU Affero General Public License v3.0](./LICENSE) 许可证。许可证理由、上游 MinIO AGPLv3 来源以及其所消费的公开 OSXL 包的 Apache-2.0 声明见 [`NOTICE`](./NOTICE)。
+OpenStor Migrator 使用 [GNU Affero General Public License v3.0](./LICENSE) 许可证。许可证理由、上游 MinIO AGPLv3 来源以及其所消费的公开 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包的 Apache-2.0 声明见 [`NOTICE`](./NOTICE)。
 
 OpenStor Migrator 是独立项目，与 MinIO 或任何上游项目均无隶属、认可或赞助关系。

@@ -17,7 +17,9 @@ English · [简体中文](./README_zh_CN.md)
 OpenStor Migrator is an independent, standalone migration tool for converting supported
 MinIO deployments and their on-disk metadata into OpenStor's native **OSXL 1.0** format.
 It is a separate repository from the Apache-2.0 [OpenStor server](https://github.com/openstor/openstor)
-and shares only the public `github.com/openstor/openstor/pkg/osxl` format package.
+and shares only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`,
+`github.com/openstor/openstor/pkg/migration`, `pkg/s3/checksum`, and
+`pkg/bucket/object/lock` packages.
 
 > [!IMPORTANT]
 > This repository implements the initial Phase 6 supported matrix only. Read the
@@ -31,7 +33,8 @@ and shares only the public `github.com/openstor/openstor/pkg/osxl` format packag
 - Go module: `github.com/openstor/migrator`
 - Binary: `migrator`
 - Target format: OSXL 1.0 through the public `github.com/openstor/openstor/pkg/osxl` package
-  and the target-owned `github.com/openstor/openstor/pkg/migration` contract
+  and the target-owned `github.com/openstor/openstor/pkg/migration` contract, with target
+  metadata validated by the public `pkg/s3/checksum` and `pkg/bucket/object/lock` codecs
 - License: GNU Affero General Public License v3.0 (AGPL-3.0)
 
 ## Relationship to OpenStor
@@ -61,8 +64,9 @@ upstream material while keeping the Apache-2.0 OpenStor server, SDK, CLI, and ki
 AGPLv3 code.
 
 The dependency boundary is one-way: the migrator imports only the public Apache-2.0
-`github.com/openstor/openstor/pkg/osxl` package, and OpenStor's Apache-2.0 repositories never
-import, invoke, or bundle migrator code. Attribution and license materials are recorded in
+`github.com/openstor/openstor/pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
+`pkg/bucket/object/lock` packages, and OpenStor's Apache-2.0 repositories never import,
+invoke, or bundle migrator code. Attribution and license materials are recorded in
 [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE). This is a project licensing decision rather
 than legal advice; provenance and distribution obligations must be reviewed before a public
 release claim.
@@ -150,7 +154,8 @@ Report suspected vulnerabilities privately through [SECURITY.md](./SECURITY.md).
 OpenStor Migrator is licensed under the [GNU Affero General Public License v3.0](./LICENSE).
 See [`NOTICE`](./NOTICE) and [`docs/provenance.md`](./docs/provenance.md) for the license
 rationale, upstream MinIO AGPLv3 provenance, and the Apache-2.0 notices for the public
-`pkg/osxl` and `pkg/migration` contracts it consumes.
+`pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages it
+consumes.
 
 OpenStor Migrator is an independent project and is not affiliated with, endorsed by, or
 sponsored by MinIO or any upstream project.

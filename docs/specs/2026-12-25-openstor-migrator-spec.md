@@ -23,9 +23,10 @@ source end-to-end harness.
 
 The following boundaries are mandatory:
 
-1. **One-way dependency boundary.** `openstor/migrator` may import the public
-   Apache-2.0 packages `github.com/openstor/openstor/pkg/osxl` and the
-   target-owned migration contract package described in §2.3. It must not
+1. **One-way dependency boundary.** `openstor/migrator` may import only the
+   public Apache-2.0 packages `github.com/openstor/openstor/pkg/osxl`,
+   `github.com/openstor/openstor/pkg/migration`, `pkg/s3/checksum`, and
+   `pkg/bucket/object/lock` described in §2.3. It must not
    import OpenStor `internal/` packages or duplicate target persistence
    schemas. `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and
    `openstor-kits` must never import, invoke, link, or bundle migrator code.
@@ -843,7 +844,8 @@ The test suite must include:
   summary. The implementer-exposure record and legal review/sign-off are
   required before a public release or compatibility claim; this specification
   does not assert a legal conclusion.
-- OpenStor target packages (`pkg/osxl`, `pkg/migration`) are Apache-2.0 and
+- OpenStor target packages (`pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`,
+  `pkg/bucket/object/lock`) are Apache-2.0 and
   retain their own LICENSE/NOTICE in releases. Distributions that include them
   must include those notices.
 - CI must verify one-way boundaries: dependency/import scans, generated-code
