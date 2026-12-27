@@ -14,10 +14,10 @@
 
 </div>
 
-OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 MinIO 部署及其磁盘元数据转换为 OpenStor 原生的 **OSXL 1.0** 格式。它独立于 Apache-2.0 许可的 [OpenStor 服务端](https://github.com/openstor/openstor)，只共享公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl`、`github.com/openstor/openstor/pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包。
+OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 MinIO 部署及其磁盘元数据转换为 OpenStor 原生的 **OSXL 1.0** 格式。它独立于 Apache-2.0 许可的 [OpenStor 服务端](https://github.com/openstor/openstor)。其生产/根模块（`github.com/openstor/migrator`）只共享公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包。`test/e2e/driver` 下的嵌套测试驱动模块带有仅用于测试的 MinIO/来源依赖，`Dockerfile.test` 会为真实源端到端测试构建固定版本的 MinIO 源码；两者都不是 `migrator` 二进制的生产运行时依赖。
 
 > [!IMPORTANT]
-> 当前仓库处于 Phase 6 的初始项目搭建阶段，迁移命令尚未实现。请勿将其用于生产数据。
+> 本仓库仅实现 Phase 6 初始受支持矩阵。转换前请阅读[规范](./docs/specs/2026-12-25-openstor-migrator-spec.md)并运行 `migrator check`。不支持的状态会 fail closed。在 [Phase 6 状态](./docs/zh_CN/status.md) 列出的发布门槛完成之前，请勿将其用于生产数据。
 
 ## 项目身份
 
@@ -32,8 +32,9 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 迁移工具与 Apache-2.0 的 OpenStor 产品系列刻意隔离：
 
-- `openstor/migrator` 可以导入公开的 Apache-2.0 包 `github.com/openstor/openstor/pkg/osxl`、`github.com/openstor/openstor/pkg/migration`，以及公开的目标元数据编解码包 `pkg/s3/checksum` 与 `pkg/bucket/object/lock`。
+- 生产/根 `github.com/openstor/migrator` 模块只可导入公开的 Apache-2.0 包 `github.com/openstor/openstor/pkg/osxl`、`github.com/openstor/openstor/pkg/migration`，以及公开的目标元数据编解码包 `pkg/s3/checksum` 与 `pkg/bucket/object/lock`。
 - 不得导入 OpenStor 的 `internal/` 包、复制内部持久化 schema 或复制服务端内部实现。
+- 嵌套的 `test/e2e/driver` 模块仅用于测试：它带有仅用于测试的 MinIO/来源依赖（包括 MinIO Admin/Go 客户端模块），并且只为端到端检查导入公开的 OpenStor 包。`Dockerfile.test` 只为真实源端到端测试构建固定版本的 MinIO 源码。两者都不是 `migrator` 二进制的生产运行时依赖。
 - `openstor/openstor`、`openstor-cli`、`openstor-sdk` 与 `openstor-kits` 永不导入、调用、链接或打包迁移工具代码。
 
 迁移会保护源数据并以整个集群为单位执行。转换必须在第一次写入之前验证完整的受支持源拓扑和元数据，对不支持的状态显式失败，并且绝不能留下可能被静默启动的部分转换部署。
@@ -42,13 +43,52 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 本工具用于读取 MinIO 的存储元数据与系统状态并转换为 OpenStor 的 OSXL 1.0 格式。定义较新源格式和转换语义的 MinIO 版本使用 GNU AGPLv3，迁移工具的转换代码可能复用或改编这些 AGPLv3 代码及格式定义。将迁移工具以 AGPL-3.0 发布，可以使其与上游材料的 copyleft 义务保持一致，同时让 Apache-2.0 的 OpenStor 服务端、SDK、CLI 与 kits 不引入 AGPLv3 代码。
 
-依赖边界是单向的：迁移工具只导入公开的 Apache-2.0 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
+依赖边界是单向的：生产/根迁移工具模块只导入公开的 Apache-2.0 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
 
 ## 当前状态
 
-初始受支持矩阵与真实源 Loop Device 端到端测试编排已实现：严格 XL2 1.3 解析、通过 `pkg/osxl` 转换为 OSXL 1.0、metadata 键映射（含转换后桶 Object Lock/版本控制上下文、目标逻辑大小规则与物理分片/标记一致性校验）、bucket/IAM/config/notification 转换、通过 `pkg/migration` 生成目标系统对象，以及 `check`、`convert`、`verify`、`recover`、`rollback` 事务 CLI。
+初始受支持矩阵与真实源 Loop Device 端到端测试编排已实现：
+
+- 严格 XL2 1.3 解析、通过 `pkg/osxl` 转换为 OSXL 1.0、metadata 键/表映射、经校验的现代 checksum/upload-identity/logical-parts/event-hold metadata 处理（含转换后的桶 Object Lock/版本控制上下文）、目标逻辑大小规则，以及物理分片/标记一致性（MinIO 内部 `crc` 被拒绝，且绝不被视为 S3 逻辑校验和）、bucket/IAM/config/notification 转换，以及通过 `pkg/migration` 生成目标系统对象。
+- 事务 CLI：`check`、`convert`、`verify`、`recover`、`rollback`，包含源数据保留备份、持久日志、分阶段提交、指纹重校验，以及在进入提交意图（commit intent）后拒绝回滚。
+- `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`，固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`。
 
 四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。GitHub Actions E2E 工作流与容器镜像构建尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
+
+- **目标契约固定版本：**根模块固定 `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6`（提交 `d435b92230d6`），用于上述四个公开包。该目标提交当前尚未公开发布，可能无法从公开 Go 模块代理解析；在发布之前，解析或构建时需要访问固定版本的 OpenStor 源码/工作区缓存。使用前请先确认代理可用性。
+
+## 用法
+
+运维指南、受支持矩阵摘要、安全不变量、恢复流程与 Kubernetes 示例发布在 https://openstor.dev/topics/zh-cn-migrator/。
+
+构建 `migrator` 并准备四个离线的源硬盘根目录：
+
+```sh
+go build -o migrator .
+./migrator check --source-root /mnt/src/disk1 --source-root /mnt/src/disk2 \
+  --source-root /mnt/src/disk3 --source-root /mnt/src/disk4 \
+  --master-key-file /secure/master.key --target-root-credentials-file /secure/target.creds
+./migrator convert --source-root /mnt/src/disk1 --source-root /mnt/src/disk2 \
+  --source-root /mnt/src/disk3 --source-root /mnt/src/disk4 \
+  --state-dir /secure/migrator-state --backup-dir /secure/migrator-backup \
+  --master-key-file /secure/master.key --target-root-credentials-file /secure/target.creds
+./migrator verify --state-dir /secure/migrator-state
+./migrator recover --state-dir /secure/migrator-state [--commit]
+./migrator rollback --state-dir /secure/migrator-state
+```
+
+密钥文件必须是常规的非符号链接文件，且不得对同组或其他用户开放权限（模式 `0600`）。也可使用以下环境变量替代：`OPENSTOR_MIGRATOR_MASTER_KEY`、`OPENSTOR_MIGRATOR_SOURCE_CREDENTIALS` 与 `OPENSTOR_MIGRATOR_TARGET_ROOT_CREDENTIALS`。进入 `COMMIT_INTENT` 后将拒绝 `rollback`；`recover --commit` 会将已完全暂存的事务向前提交。
+
+## 仓库结构
+
+- `main.go`、`cmd/` — CLI 入口与密钥文件处理。
+- `internal/source/xl2/` — 严格的固定版本 XL2 1.3 解析器与 bitrot 校验。
+- `internal/convert/` — fail-closed 的 metadata/对象/系统文档转换。
+- `internal/transaction/` — 备份、日志、暂存、提交、恢复与回滚。
+- `test/e2e/` — 测试驱动、固定源清单与 Loop Device 端到端测试编排。
+- `Dockerfile.test`、`.github/workflows/e2e.yml` — 从源码构建的真实源端到端测试。
+- `docs/` — 规范、状态与来源账本。
+- `LICENSE`、`NOTICE` — AGPL-3.0 许可证与来源声明。
 
 ## 开发
 
@@ -58,6 +98,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 go build ./...
 go test ./...
 go vet ./...
+make check
 ```
 
 执行 `go build -o migrator .` 后运行 `migrator --version`。
@@ -66,6 +107,6 @@ go vet ./...
 
 ## 许可证与来源
 
-OpenStor Migrator 使用 [GNU Affero General Public License v3.0](./LICENSE) 许可证。许可证理由、上游 MinIO AGPLv3 来源以及其所消费的公开 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包的 Apache-2.0 声明见 [`NOTICE`](./NOTICE)。
+OpenStor Migrator 使用 [GNU Affero General Public License v3.0](./LICENSE) 许可证。许可证理由、上游 MinIO AGPLv3 来源以及其所消费的公开 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包的 Apache-2.0 声明见 [`NOTICE`](./NOTICE) 和 [`docs/provenance.md`](./docs/provenance.md)。
 
 OpenStor Migrator 是独立项目，与 MinIO 或任何上游项目均无隶属、认可或赞助关系。

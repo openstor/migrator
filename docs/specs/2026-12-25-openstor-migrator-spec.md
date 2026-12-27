@@ -23,12 +23,16 @@ source end-to-end harness.
 
 The following boundaries are mandatory:
 
-1. **One-way dependency boundary.** `openstor/migrator` may import only the
-   public Apache-2.0 packages `github.com/openstor/openstor/pkg/osxl`,
-   `github.com/openstor/openstor/pkg/migration`, `pkg/s3/checksum`, and
-   `pkg/bucket/object/lock` described in §2.3. It must not
-   import OpenStor `internal/` packages or duplicate target persistence
-   schemas. `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and
+1. **One-way dependency boundary.** The production/root
+   `github.com/openstor/migrator` module may import only the public Apache-2.0
+   packages `github.com/openstor/openstor/pkg/osxl`, `pkg/migration`,
+   `pkg/s3/checksum`, and `pkg/bucket/object/lock` described in §2.3. It must
+   not import OpenStor `internal/` packages or duplicate target persistence
+   schemas. The nested test driver module under `test/e2e/driver` is outside
+   this production boundary and carries test-only MinIO/provenance
+   dependencies; `Dockerfile.test` builds the pinned MinIO source only for
+   real-source E2E. Neither is a production runtime dependency of the
+   `migrator` binary. `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and
    `openstor-kits` must never import, invoke, link, or bundle migrator code.
 2. **Fail closed.** Unknown formats, versions, fields, metadata keys, policies,
    encryption schemes, compression layouts, topology states, or unsupported
@@ -84,7 +88,7 @@ and topology. Floating `main` is never accepted without an exact commit pin.
 | Data layout | Standard `bucket/object/xl.meta` plus `bucket/object/<dataDir>/part.N` data directories, and inline data in `xl.meta` |
 | Source availability | Cleanly stopped, offline, read-only-consistent; all four drives present |
 | Initial target OpenStor commit | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (historical E2E pin in `test/e2e/sources.json`; built from source, no release binary) |
-| Current target module pin | `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` in `go.mod`, providing the public Apache-2.0 `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages; `migration.TargetFormatVersion` remains `1` |
+| Current target module pin | `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` (commit `d435b92230d6`) in `go.mod`, providing the public Apache-2.0 `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages; `migration.TargetFormatVersion` remains `1`. This target commit is currently unpublished and may not be resolvable from public Go module proxies; resolving or building against it requires access to the pinned OpenStor source/workspace cache until it is published |
 | Target migrator | Built from the migrator commit under test with the public target packages pinned by the module graph |
 
 A source deployment that does not match every row is rejected with an explicit
@@ -216,7 +220,10 @@ The target contract has two public, target-owned parts in
 
    `openstor/migrator` pins this package through `go.mod` and records
    `TargetFormatVersion` and the pinned OpenStor commit in every migration
-   manifest. A target contract mismatch is a blocking preflight error.
+   manifest. A target contract mismatch is a blocking preflight error. The
+   pinned target commit `d435b92230d6` is currently unpublished and may not be
+   resolvable from public Go module proxies; resolving it requires access to the
+   pinned source/workspace cache until publication.
 
    To validate the versioned object metadata codecs without duplicating target
    schemas or importing OpenStor internal packages, the migrator also imports
@@ -691,9 +698,11 @@ devices as follows.
    source from the build context. It fetches the source at the exact commit
    and builds `minio`, `openstor`, and `migrator` with `CGO_ENABLED=0`,
    `-trimpath`, recorded build metadata (`go version -m`), and no downloaded
-   MinIO/OpenStor release binaries. It also builds the test driver from a
-   pinned test module against the public S3/Admin clients, and copies
-   applicable licenses/NOTICE files.
+   MinIO/OpenStor release binaries. It also builds the test-only driver module
+   under `test/e2e/driver` (which carries test-only MinIO/provenance
+   dependencies) against the public S3/Admin clients, and copies applicable
+   licenses/NOTICE files. These test-only modules and the MinIO source build
+   are not production runtime dependencies of the `migrator` binary.
 2. Runtime stage uses a pinned minimal Linux image with `util-linux`,
    `e2fsprogs`, `ca-certificates`, and the binaries/scripts under
    `/usr/local/bin` and `/opt/migrator-e2e`. It must not include source trees

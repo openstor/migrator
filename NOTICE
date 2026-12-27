@@ -20,14 +20,22 @@ docs/provenance.md for the file-level ledger and modification summaries.
 
 Apache-2.0 dependency boundary
 ------------------------------
-The migrator imports only public packages from the Apache-2.0 OpenStor server
-repository: github.com/openstor/openstor/pkg/osxl,
+The production/root migrator module (github.com/openstor/migrator) imports only
+public packages from the Apache-2.0 OpenStor server repository:
+github.com/openstor/openstor/pkg/osxl,
 github.com/openstor/openstor/pkg/migration,
 github.com/openstor/openstor/pkg/s3/checksum, and
 github.com/openstor/openstor/pkg/bucket/object/lock, licensed under the Apache
 License, Version 2.0. Their copyright and NOTICE materials remain in the
 openstor/openstor repository and are included in test/release artifacts that
 carry that code.
+
+The nested test driver module under test/e2e/driver is test-only and outside
+the production runtime boundary: it carries test-only MinIO/provenance
+dependencies (including MinIO Admin/Go client modules) and imports public
+OpenStor packages for E2E inspection. Dockerfile.test builds the pinned MinIO
+source and the nested test driver only to run real-source E2E; neither is a
+production runtime dependency of the migrator binary.
 
 The dependency direction is one-way: openstor/migrator may import public
 Apache-2.0 OpenStor packages, while openstor/openstor, openstor-cli,

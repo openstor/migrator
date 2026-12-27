@@ -16,15 +16,20 @@ English · [简体中文](./README_zh_CN.md)
 
 OpenStor Migrator is an independent, standalone migration tool for converting supported
 MinIO deployments and their on-disk metadata into OpenStor's native **OSXL 1.0** format.
-It is a separate repository from the Apache-2.0 [OpenStor server](https://github.com/openstor/openstor)
-and shares only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`,
-`github.com/openstor/openstor/pkg/migration`, `pkg/s3/checksum`, and
-`pkg/bucket/object/lock` packages.
+It is a separate repository from the Apache-2.0 [OpenStor server](https://github.com/openstor/openstor).
+Its production/root module (`github.com/openstor/migrator`) shares only the public
+Apache-2.0 `github.com/openstor/openstor/pkg/osxl`, `pkg/migration`,
+`pkg/s3/checksum`, and `pkg/bucket/object/lock` packages. The nested test driver
+module under `test/e2e/driver` has test-only MinIO/provenance dependencies, and
+`Dockerfile.test` builds the pinned MinIO source for real-source E2E; neither is
+a production runtime dependency of the migrator binary.
 
 > [!IMPORTANT]
 > This repository implements the initial Phase 6 supported matrix only. Read the
 > [specification](./docs/specs/2026-12-25-openstor-migrator-spec.md) and run
-> `migrator check` before conversion. Unsupported states fail closed.
+> `migrator check` before conversion. Unsupported states fail closed. Do not use
+> it on production data until the release gates listed in
+> [Phase 6 status](./docs/status.md) are complete.
 
 ## Project identity
 
@@ -41,11 +46,17 @@ and shares only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`,
 
 The migrator is deliberately isolated from the Apache-2.0 OpenStor product family:
 
-- `openstor/migrator` may import only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`
-  and `github.com/openstor/openstor/pkg/migration` contracts and the public target metadata
+- The production/root `github.com/openstor/migrator` module may import only the public
+  Apache-2.0 `github.com/openstor/openstor/pkg/osxl` and
+  `github.com/openstor/openstor/pkg/migration` contracts and the public target metadata
   codecs `pkg/s3/checksum` and `pkg/bucket/object/lock`.
 - It must not import OpenStor `internal/` packages, duplicate internal persistence schemas,
   or copy server internals.
+- The nested `test/e2e/driver` module is test-only: it carries test-only
+  MinIO/provenance dependencies (including MinIO Admin/Go client modules) and imports
+  only public OpenStor packages for E2E inspection. `Dockerfile.test` builds the pinned
+  MinIO source only to run real-source E2E. Neither is a production runtime dependency
+  of the `migrator` binary.
 - `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and `openstor-kits` never import,
   invoke, link, or bundle migrator code.
 
@@ -63,10 +74,11 @@ under AGPL-3.0 keeps the migration tool aligned with the copyleft obligations of
 upstream material while keeping the Apache-2.0 OpenStor server, SDK, CLI, and kits free of
 AGPLv3 code.
 
-The dependency boundary is one-way: the migrator imports only the public Apache-2.0
-`github.com/openstor/openstor/pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
-`pkg/bucket/object/lock` packages, and OpenStor's Apache-2.0 repositories never import,
-invoke, or bundle migrator code. Attribution and license materials are recorded in
+The dependency boundary is one-way: the production/root migrator module imports only
+the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`, `pkg/migration`,
+`pkg/s3/checksum`, and `pkg/bucket/object/lock` packages, and OpenStor's Apache-2.0
+repositories never import, invoke, or bundle migrator code. Attribution and license
+materials are recorded in
 [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE). This is a project licensing decision rather
 than legal advice; provenance and distribution obligations must be reviewed before a public
 release claim.

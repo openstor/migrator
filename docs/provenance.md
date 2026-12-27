@@ -14,8 +14,12 @@ generated material is present in this repository. Source reference commit:
 | `internal/convert/object.go`, `convert.go`, `types.go`, `keymap.go` | OpenStor public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages | Conversion orchestration; target OSXL and system documents are encoded only through the public Apache-2.0 target packages, and modern checksum/upload-identity/logical-parts/event-hold metadata is validated with the public target codecs without importing OpenStor internal packages. |
 
 Third-party Go modules are pinned in `go.mod`/`go.sum`; their own licenses apply.
-The test-only driver module under `test/e2e/driver` also uses public OpenStor
-SDK/Admin modules and a test client dependency; it is not part of the `migrator`
-binary. Target OpenStor packages remain Apache-2.0; their LICENSE/NOTICE files are
-copied into `Dockerfile.test` test artifacts. Legal review and sign-off remain a
-release gate.
+The production/root `github.com/openstor/migrator` module does not depend on
+MinIO modules. The nested test-only driver module under `test/e2e/driver` is
+outside the production runtime boundary: it directly requires MinIO
+`madmin-go/v3` (and transitively `minio-go/v7`) plus public OpenStor SDK/Admin
+modules for E2E inspection, and `Dockerfile.test` builds the pinned MinIO source
+for real-source E2E. Neither is part of the production `migrator` binary or its
+runtime dependencies. Target OpenStor packages remain Apache-2.0; their
+LICENSE/NOTICE files are copied into `Dockerfile.test` test artifacts. Legal
+review and sign-off remain a release gate.
