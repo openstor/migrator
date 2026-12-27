@@ -56,6 +56,7 @@ Every change requires evidence proportional to its risk:
 - Before/after content, version, delete-marker, authorization, and checksum comparisons.
 - Real-source end-to-end tests on clones for every supported source release and backend.
 - `go build ./...`, `go vet ./...`, `go test ./...`, `gofmt`, and applicable race tests.
+- Go dependency checksums (`go.sum`) regenerated or verified against the public module proxy with a fresh empty `GOMODCACHE`; never derive or hand-edit checksums from a warm local cache, workspace checkout, or another repository. Module proxies omit symlinks and other non-module files, so local cache archives can disagree with proxy output.
 - License, provenance, SBOM, and one-way dependency boundary checks.
 
 If a test was not executed, report it as "not verified", never as "passed".
