@@ -10,7 +10,9 @@ import (
 	"strings"
 
 	"github.com/openstor/migrator/internal/source/xl2"
+	objectlock "github.com/openstor/openstor/pkg/bucket/object/lock"
 	"github.com/openstor/openstor/pkg/osxl"
+	"github.com/openstor/openstor/pkg/s3/checksum"
 )
 
 func convertUserObject(objectRel string, bucket, object string, sources []xl2.ObjectSource, drives []Drive, mk *masterKey) ([][]byte, map[string]struct{}, bool, error) {
@@ -89,7 +91,7 @@ func convertUserObject(objectRel string, bucket, object string, sources []xl2.Ob
 					return nil, nil, false, fmt.Errorf("object %s: %w", objectRel, err)
 				}
 			}
-			version, inline, err := convertSourceEntry(entry, srcMeta, drive, objectRel, preMapped[i])
+			version, inline, err := convertSourceEntry(entry, srcMeta, drive, objectRel, bucket, object, preMapped[i])
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -209,7 +211,7 @@ func compareSourceEntries(a, b xl2.Entry, driveA, driveB int) error {
 	return nil
 }
 
-func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel string, mapped mappedMeta) (osxl.Version, bool, error) {
+func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel, bucket, object string, mapped mappedMeta) (osxl.Version, bool, error) {
 	v := entry.Version
 	switch v.Type {
 	case 1:
@@ -248,6 +250,9 @@ func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel st
 			return osxl.Version{}, false, fmt.Errorf("object %s drive %d erasure index %d, want %d", objectRel, drive, obj.ErasureIndex, expectedIndex)
 		}
 		if err := validateObjectCompression(obj, mapped); err != nil {
+			return osxl.Version{}, false, fmt.Errorf("object %s: %w", objectRel, err)
+		}
+		if err := validateObjectStateMetadata(mapped.MetaSys, bucket, object, obj.VersionID, obj); err != nil {
 			return osxl.Version{}, false, fmt.Errorf("object %s: %w", objectRel, err)
 		}
 		inlineKey := osxl.VersionKey(obj.VersionID)
@@ -318,6 +323,9 @@ func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel st
 		if dm == nil {
 			return osxl.Version{}, false, errors.New("missing delete marker payload")
 		}
+		if err := validateDeleteMarkerStateMetadata(mapped.MetaSys); err != nil {
+			return osxl.Version{}, false, fmt.Errorf("delete marker %s: %w", objectRel, err)
+		}
 		target := osxl.Version{
 			Type: osxl.DeleteType,
 			DeleteMarker: &osxl.DeleteMarker{
@@ -333,6 +341,169 @@ func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel st
 	default:
 		return osxl.Version{}, false, fmt.Errorf("object %s unsupported version type %d", objectRel, v.Type)
 	}
+}
+
+func lookupMappedMetadata(metaSys map[string][]byte, key string) (string, bool) {
+	for candidate, value := range metaSys {
+		if strings.EqualFold(candidate, key) {
+			return string(value), true
+		}
+	}
+	return "", false
+}
+
+func validateDeleteMarkerStateMetadata(metaSys map[string][]byte) error {
+	for _, key := range []string{
+		checksum.ChecksumMetadataKey,
+		checksum.PartStateMetadataKey,
+		checksum.UploadIdentityMetadataKey,
+		checksum.LogicalPartStateMetadataKey,
+		objectlock.EventHoldMetadataKey,
+	} {
+		if _, ok := lookupMappedMetadata(metaSys, key); ok {
+			return fmt.Errorf("unsupported metadata key %s on delete marker", key)
+		}
+	}
+	return nil
+}
+
+func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object string, versionID [16]byte, obj *xl2.Object) error {
+	rawChecksum, hasChecksum := lookupMappedMetadata(metaSys, checksum.ChecksumMetadataKey)
+	rawPartState, hasPartState := lookupMappedMetadata(metaSys, checksum.PartStateMetadataKey)
+	rawIdentity, hasIdentity := lookupMappedMetadata(metaSys, checksum.UploadIdentityMetadataKey)
+	rawMarker, hasMarker := lookupMappedMetadata(metaSys, checksum.LogicalPartStateMetadataKey)
+	rawEventHold, hasEventHold := lookupMappedMetadata(metaSys, objectlock.EventHoldMetadataKey)
+
+	var final checksum.ChecksumMetadata
+	if hasChecksum {
+		decoded, err := checksum.DecodeChecksumMetadata(rawChecksum)
+		if err != nil {
+			return fmt.Errorf("invalid checksum metadata: %w", err)
+		}
+		final = decoded
+	}
+	var state checksum.PartState
+	if hasPartState {
+		decoded, err := checksum.DecodePartState(rawPartState)
+		if err != nil {
+			return fmt.Errorf("invalid part checksum metadata: %w", err)
+		}
+		state = decoded
+	}
+	if hasIdentity {
+		identity, err := checksum.DecodeUploadIdentity(rawIdentity)
+		if err != nil {
+			return fmt.Errorf("invalid upload identity metadata: %w", err)
+		}
+		if err := validateUploadIdentityState(identity, bucket, object, versionID); err != nil {
+			return err
+		}
+	}
+	if hasEventHold {
+		if _, err := objectlock.DecodeEventHoldState(rawEventHold); err != nil {
+			return fmt.Errorf("invalid event-hold metadata: %w", err)
+		}
+	}
+	if hasPartState && !hasChecksum {
+		return errors.New("part checksum metadata requires checksum metadata")
+	}
+	if hasChecksum && hasPartState {
+		if final.Algorithm != state.Algorithm || final.Type != state.Type {
+			return errors.New("checksum metadata and part checksum metadata disagree on algorithm or type")
+		}
+		if len(state.Parts) == 0 {
+			return errors.New("completed object part checksum metadata has no parts")
+		}
+		numbers := make([]int, len(state.Parts))
+		var total int64
+		for i, part := range state.Parts {
+			if part.Number != i+1 {
+				return fmt.Errorf("completed part checksum sequence is not consecutive: part %d at position %d", part.Number, i)
+			}
+			if part.Size < 0 || part.Size > int64(^uint64(0)>>1)-total {
+				return fmt.Errorf("invalid part checksum size for part %d", part.Number)
+			}
+			total += part.Size
+			numbers[i] = part.Number
+		}
+		logicalSize, err := validateSourceLogicalSize(obj)
+		if err != nil {
+			return err
+		}
+		if total != logicalSize {
+			return fmt.Errorf("part checksum sizes total %d != logical object size %d", total, logicalSize)
+		}
+		computed, _, err := state.Finalize(numbers)
+		if err != nil {
+			return fmt.Errorf("part checksum state finalization: %w", err)
+		}
+		if computed.Algorithm != final.Algorithm || computed.Type != final.Type || computed.Digest != final.Digest {
+			return errors.New("checksum metadata digest does not match part checksum metadata")
+		}
+	}
+	if hasChecksum && !hasPartState {
+		if final.Type == checksum.COMPOSITE {
+			return errors.New("composite checksum metadata requires part checksum metadata")
+		}
+		if hasMarker {
+			return errors.New("logical part state marker requires part checksum metadata")
+		}
+		if final.Type == checksum.FULL_OBJECT && final.Algorithm.SupportsFullObject() && hasIdentity {
+			return errors.New("full-object checksum metadata with upload identity requires part checksum metadata")
+		}
+	}
+	if hasMarker {
+		if !hasPartState {
+			return errors.New("logical part state marker requires part checksum metadata")
+		}
+		if rawMarker != checksum.LogicalPartStateMarker(rawPartState) {
+			return errors.New("logical part state marker does not match part checksum metadata")
+		}
+		if len(state.Parts) > 1 && !hasIdentity {
+			return errors.New("multi-part logical part state marker requires upload identity metadata")
+		}
+	}
+	return nil
+}
+
+func validateUploadIdentityState(identity checksum.UploadIdentity, bucket, object string, versionID [16]byte) error {
+	if !identity.Completed {
+		return errors.New("upload identity metadata is not completed")
+	}
+	if identity.Bucket != bucket || identity.Object != object {
+		return fmt.Errorf("upload identity metadata refers to %s/%s, want %s/%s", identity.Bucket, identity.Object, bucket, object)
+	}
+	if versionID == ([16]byte{}) {
+		unversioned := identity.VersionID == "" && !identity.NullVersion
+		nullVersion := identity.VersionID == "null" && identity.NullVersion
+		if !unversioned && !nullVersion {
+			return fmt.Errorf("upload identity version %q/null=%v does not match null-version object", identity.VersionID, identity.NullVersion)
+		}
+		return nil
+	}
+	want := hexUUID(versionID)
+	if identity.NullVersion || identity.VersionID != want {
+		return fmt.Errorf("upload identity version %q/null=%v does not match object version %s", identity.VersionID, identity.NullVersion, want)
+	}
+	return nil
+}
+
+func validateSourceLogicalSize(obj *xl2.Object) (int64, error) {
+	var total int64
+	anyNonZero := false
+	for _, size := range obj.PartActualSizes {
+		if size < 0 || size > int64(^uint64(0)>>1)-total {
+			return 0, errors.New("invalid logical part actual size")
+		}
+		if size != 0 {
+			anyNonZero = true
+		}
+		total += size
+	}
+	if anyNonZero || obj.Size == 0 {
+		return total, nil
+	}
+	return obj.Size, nil
 }
 
 func validateObjectCompression(obj *xl2.Object, mapped mappedMeta) error {

@@ -20,10 +20,12 @@ docs/provenance.md for the file-level ledger and modification summaries.
 
 Apache-2.0 dependency boundary
 ------------------------------
-The migrator imports only public contracts from the Apache-2.0 OpenStor server
-repository: github.com/openstor/openstor/pkg/osxl and
-github.com/openstor/openstor/pkg/migration, licensed under the Apache License,
-Version 2.0. Their copyright and NOTICE materials remain in the
+The migrator imports only public packages from the Apache-2.0 OpenStor server
+repository: github.com/openstor/openstor/pkg/osxl,
+github.com/openstor/openstor/pkg/migration,
+github.com/openstor/openstor/pkg/s3/checksum, and
+github.com/openstor/openstor/pkg/bucket/object/lock, licensed under the Apache
+License, Version 2.0. Their copyright and NOTICE materials remain in the
 openstor/openstor repository and are included in test/release artifacts that
 carry that code.
 

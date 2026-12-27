@@ -32,7 +32,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 迁移工具与 Apache-2.0 的 OpenStor 产品系列刻意隔离：
 
-- `openstor/migrator` 可以导入公开的 Apache-2.0 包 `github.com/openstor/openstor/pkg/osxl` 以及其他明确批准使用的公开契约。
+- `openstor/migrator` 可以导入公开的 Apache-2.0 包 `github.com/openstor/openstor/pkg/osxl`、`github.com/openstor/openstor/pkg/migration`，以及公开的目标元数据编解码包 `pkg/s3/checksum` 与 `pkg/bucket/object/lock`。
 - 不得导入 OpenStor 的 `internal/` 包、复制内部持久化 schema 或复制服务端内部实现。
 - `openstor/openstor`、`openstor-cli`、`openstor-sdk` 与 `openstor-kits` 永不导入、调用、链接或打包迁移工具代码。
 
@@ -42,7 +42,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 本工具用于读取 MinIO 的存储元数据与系统状态并转换为 OpenStor 的 OSXL 1.0 格式。定义较新源格式和转换语义的 MinIO 版本使用 GNU AGPLv3，迁移工具的转换代码可能复用或改编这些 AGPLv3 代码及格式定义。将迁移工具以 AGPL-3.0 发布，可以使其与上游材料的 copyleft 义务保持一致，同时让 Apache-2.0 的 OpenStor 服务端、SDK、CLI 与 kits 不引入 AGPLv3 代码。
 
-依赖边界是单向的：迁移工具只导入公开的 Apache-2.0 `github.com/openstor/openstor/pkg/osxl` 与 `github.com/openstor/openstor/pkg/migration` 契约包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
+依赖边界是单向的：迁移工具只导入公开的 Apache-2.0 `pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock` 包，OpenStor 的 Apache-2.0 仓库永不导入、调用或打包迁移工具代码。归属与许可证材料记录在 [`LICENSE`](./LICENSE) 和 [`NOTICE`](./NOTICE) 中。本说明是项目许可证决策，不构成法律意见；在作出公开发布声明前仍需审查来源与分发义务。
 
 ## 当前状态
 

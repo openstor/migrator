@@ -3,11 +3,15 @@
 package convert
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	objectlock "github.com/openstor/openstor/pkg/bucket/object/lock"
+	"github.com/openstor/openstor/pkg/s3/checksum"
 )
 
 const (
@@ -81,6 +85,9 @@ func mapObjectMetadata(metaSys map[string][]byte, metaUser map[string]string) (m
 		if strings.HasPrefix(lower, sourcePrefixLower) || strings.HasPrefix(lower, targetPrefixLower) ||
 			strings.HasPrefix(lower, "x-amz-meta-"+sourcePrefixLower) || strings.HasPrefix(lower, "x-amz-meta-"+targetPrefixLower) {
 			return mappedMeta{}, fmt.Errorf("reserved user metadata key %q", k)
+		}
+		if lower == "x-minio-multipart-checksum" || lower == "x-minio-multipart-checksum-type" {
+			return mappedMeta{}, fmt.Errorf("unsupported active multipart checksum metadata key %q", k)
 		}
 		if prev, ok := seenUserLower[lower]; ok && prev != k {
 			return mappedMeta{}, fmt.Errorf("case-colliding user metadata keys %q and %q", prev, k)
@@ -193,7 +200,33 @@ func mapReservedKey(k string, v []byte) (target string, drop bool, kind keyKind,
 	case sourcePrefixLower + "replica-timestamp":
 		return targetPrefixUpper + "Replica-Timestamp", false, keyUnknown, nil
 	case sourcePrefixLower + "crc":
-		return targetPrefixLower + "crc", false, keyUnknown, nil
+		return "", false, keyUnknown, fmt.Errorf("unsupported reserved source metadata key %q: MinIO internal crc is not an S3 logical checksum", k)
+	case sourcePrefixLower + "s3-checksum-v1":
+		if _, err := checksum.DecodeChecksumMetadata(string(v)); err != nil {
+			return "", false, keyUnknown, fmt.Errorf("invalid source checksum metadata %q: %w", k, err)
+		}
+		return checksum.ChecksumMetadataKey, false, keyUnknown, nil
+	case sourcePrefixLower + "s3-part-checksums-v1":
+		if _, err := checksum.DecodePartState(string(v)); err != nil {
+			return "", false, keyUnknown, fmt.Errorf("invalid source part checksum metadata %q: %w", k, err)
+		}
+		return checksum.PartStateMetadataKey, false, keyUnknown, nil
+	case sourcePrefixLower + "s3-upload-identity-v1":
+		if _, err := checksum.DecodeUploadIdentity(string(v)); err != nil {
+			return "", false, keyUnknown, fmt.Errorf("invalid source upload identity metadata %q: %w", k, err)
+		}
+		return checksum.UploadIdentityMetadataKey, false, keyUnknown, nil
+	case sourcePrefixLower + "s3-logical-parts-v1":
+		marker, err := base64.StdEncoding.DecodeString(string(v))
+		if err != nil || len(marker) != sha256.Size || base64.StdEncoding.EncodeToString(marker) != string(v) {
+			return "", false, keyUnknown, fmt.Errorf("invalid source logical part state marker %q", k)
+		}
+		return checksum.LogicalPartStateMetadataKey, false, keyUnknown, nil
+	case sourcePrefixLower + "s3-event-hold-v1":
+		if _, err := objectlock.DecodeEventHoldState(string(v)); err != nil {
+			return "", false, keyUnknown, fmt.Errorf("invalid source event-hold metadata %q: %w", k, err)
+		}
+		return objectlock.EventHoldMetadataKey, false, keyUnknown, nil
 	case sourcePrefixLower + "compression":
 		val := string(v)
 		if val != "klauspost/compress/s2" && val != "golang/snappy/LZ77" {

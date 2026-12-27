@@ -39,7 +39,8 @@ and shares only the public `github.com/openstor/openstor/pkg/osxl` format packag
 The migrator is deliberately isolated from the Apache-2.0 OpenStor product family:
 
 - `openstor/migrator` may import only the public Apache-2.0 `github.com/openstor/openstor/pkg/osxl`
-  and `github.com/openstor/openstor/pkg/migration` contracts.
+  and `github.com/openstor/openstor/pkg/migration` contracts and the public target metadata
+  codecs `pkg/s3/checksum` and `pkg/bucket/object/lock`.
 - It must not import OpenStor `internal/` packages, duplicate internal persistence schemas,
   or copy server internals.
 - `openstor/openstor`, `openstor-cli`, `openstor-sdk`, and `openstor-kits` never import,
@@ -71,8 +72,10 @@ release claim.
 The initial supported matrix and real-source loop-device E2E harness are implemented:
 
 - Strict XL2 1.3 parsing, OSXL 1.0 conversion through `pkg/osxl`, metadata key/table
-  mapping, bucket/IAM/config/notification conversion, and target system-object generation
-  through `pkg/migration`.
+  mapping, validated modern checksum/upload-identity/logical-parts/event-hold metadata
+  handling (MinIO internal `crc` is rejected and never treated as an S3 logical checksum),
+  bucket/IAM/config/notification conversion, and target system-object generation through
+  `pkg/migration`.
 - Transactional CLI: `check`, `convert`, `verify`, `recover`, and `rollback` with
   source-preserving backup, durable journal, staged commit, fingerprint revalidation, and
   post-commit-intent rollback refusal.

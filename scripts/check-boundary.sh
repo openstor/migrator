@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-violations=$(grep -R --include='*.go' -n 'github.com/openstor/openstor/' internal cmd main.go | grep -vE 'github.com/openstor/openstor/pkg/(osxl|migration)([^a-zA-Z0-9]|$)' || true)
+violations=$(grep -R --include='*.go' -n 'github.com/openstor/openstor/' internal cmd main.go | grep -vE 'github.com/openstor/openstor/pkg/(osxl|migration|s3/checksum|bucket/object/lock)([^a-zA-Z0-9]|$)' || true)
 if [ -n "$violations" ]; then
   echo "boundary violation: non-contract OpenStor import" >&2
   echo "$violations" >&2

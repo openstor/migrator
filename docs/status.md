@@ -8,19 +8,21 @@ Current stage: initial Phase 6 implementation is complete for the pinned source/
 
 - Project identity: `migrator` (repository `openstor/migrator`, module `github.com/openstor/migrator`, binary `migrator`).
 - AGPL-3.0 license, `NOTICE`, and [provenance ledger](provenance.md).
-- Target-owned `github.com/openstor/openstor/pkg/migration` contract (pinned OpenStor commit `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`).
+- Target-owned public Apache-2.0 OpenStor packages pinned to `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` for validation: `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock`. `migration.TargetFormatVersion` remains `1`.
 - Strict XL2 1.3 parser, bitrot verification, OSXL 1.0 conversion, metadata/key mapping, bucket/IAM/config/notification conversion, and target system-object generation.
+- Validated modern object-state mapping for completed objects: checksum metadata, multipart part checksums, completed upload identity, logical-parts marker, and Object Lock event-hold state. Each row is preserved byte-for-byte only when the full state is valid and consistent with the object version/bucket/object and target public codecs; malformed, partial, conflicting, unknown, or delete-marker forms fail closed. MinIO internal `crc` is rejected and never converted to an S3 logical checksum; active multipart and OpenStor-prefixed source keys remain fail closed.
 - Transactional CLI `check`, `convert`, `verify`, `recover`, `rollback` with source-preserving backup, durable journal, staging, fingerprint revalidation, forward recovery, and post-commit-intent rollback refusal.
-- `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml` pinned to MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`.
-- Unit tests for metadata mapping/injection, notification/lifecycle/quota/config conversion, service-account token re-signing, XL2 strict decoding/signatures, and transaction commit/rollback/forward-recovery/fingerprint-drift behavior.
+- `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml` pinned to MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and the historical OpenStor E2E commit `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`.
+- Unit tests for metadata mapping/injection, modern checksum/upload-identity/logical-parts/event-hold validation and round-trip conversion, notification/lifecycle/quota/config conversion, service-account token re-signing, XL2 strict decoding/signatures, and transaction commit/rollback/forward-recovery/fingerprint-drift behavior.
 
 ## Executed evidence
 
-- Local Linux loop-device four-node real-source E2E: **passed** (check, convert, verify, OpenStor 4-node readback, IAM/service accounts, Webhook notification, quota, object lock, mutation, restart).
-- `GOWORK=off go test ./...`, `go build ./...`, `go vet ./...`, `git diff --check`: **passed**.
+- Local Linux loop-device four-node real-source E2E: **passed historically** on the initial `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` target (check, convert, verify, OpenStor 4-node readback, IAM/service accounts, Webhook notification, quota, object lock, mutation, restart). This run predates the modern object-state mappings and the current `d435b92230d6` target module pin; it is not evidence for those rows.
+- `GOWORK=off go test ./... -count=1`, focused `GOWORK=off go test -race ./internal/convert -count=1`, `go build ./...`, `go vet ./...`, `bash scripts/check-boundary.sh`, and `git diff --check`: **passed** (see SDD task-18 logs for the recorded run).
 
 ## Not verified / outstanding gates
 
+- Real-source MinIO E2E has not been rerun against the modern target pin or with source objects carrying `x-minio-internal-crc` or exact versioned modern state/event-hold metadata keys. Those mappings and rejections are covered by synthetic conversion fixtures and target public-codec tests only; real-source scenarios remain not verified.
 - `.github/workflows/e2e.yml` and `Dockerfile.test` image build have not been executed in GitHub Actions or Docker in this environment.
 - SBOM generation and full release-artifact/license/container isolation checks are not yet automated.
 - Legal/provenance release sign-off is still required before any public release or compatibility claim.

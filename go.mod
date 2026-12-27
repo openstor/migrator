@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/klauspost/reedsolomon v1.15.0
-	github.com/openstor/openstor v0.0.0-20261225045556-5de4f9c738e9
+	github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6
 	github.com/openstor/openstor-kits v1.0.0
 	github.com/secure-io/sio-go v0.3.1
 	github.com/tinylib/msgp v1.6.5
@@ -42,7 +42,7 @@ require (
 	github.com/molecule-man/go-brrr v1.3.2-0.20261101111244-7f3bd1ff320b // indirect
 	github.com/montanaflynn/stats v0.16.2 // indirect
 	github.com/ncw/directio v1.0.5 // indirect
-	github.com/openstor/openstor-sdk/v8 v8.0.1 // indirect
+	github.com/openstor/openstor-sdk/v8 v8.0.2-0.20261227005821-16355978ebdf // indirect
 	github.com/philhofer/fwd v1.2.1 // indirect
 	github.com/power-devops/perfstat v0.0.0-20260916203055-22a1a467d9f0 // indirect
 	github.com/rjeczalik/notify v0.9.3 // indirect

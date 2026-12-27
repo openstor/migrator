@@ -24,7 +24,7 @@ func TestMapReservedKeyMappings(t *testing.T) {
 	}{
 		{"x-minio-internal-inline-data", "true", "", true, false},
 		{"x-minio-internal-purgestatus", "PENDING", "purgestatus", false, false},
-		{"x-minio-internal-crc", "abc", "x-openstor-internal-crc", false, false},
+		{"x-minio-internal-crc", "abc", "", false, true},
 		{"x-minio-internal-compression", "klauspost/compress/s2", "X-OpenStor-Internal-compression", false, false},
 		{"x-minio-internal-compression", "unknown/codec", "", false, true},
 		{"x-minio-internal-actual-size", "123", "X-OpenStor-Internal-actual-size", false, false},

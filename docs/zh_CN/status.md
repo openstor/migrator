@@ -8,19 +8,21 @@
 
 - 项目身份：`migrator`（仓库 `openstor/migrator`，模块 `github.com/openstor/migrator`，二进制 `migrator`）。
 - AGPL-3.0 许可证、`NOTICE` 与[来源账本](../provenance.md)。
-- target-owned `github.com/openstor/openstor/pkg/migration` 契约（固定 OpenStor commit `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`）。
+- 固定到 `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` 的公开 Apache-2.0 OpenStor 包：`pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock`；`migration.TargetFormatVersion` 保持为 `1`。
 - 严格 XL2 1.3 解析器、bitrot 校验、OSXL 1.0 转换、metadata/键映射、bucket/IAM/config/notification 转换与目标系统对象生成。
+- 针对已完成对象的现代状态映射：校验和元数据、分片校验和状态、已完成上传身份、逻辑分片标记与 Object Lock event-hold 状态。只有在完整状态通过公开目标编解码器校验并与对象版本、桶名、对象名一致时才逐字节保留；畸形、不完整、冲突、未知或出现在删除标记上的状态一律 fail closed。MinIO 内部 `crc` 会被拒绝，绝不转换为 S3 逻辑校验和；活动分片与源端 OpenStor 前缀键继续保持 fail closed。
 - 事务 CLI `check`、`convert`、`verify`、`recover`、`rollback`，包含源数据备份、持久日志、staging、指纹重校验、前向恢复以及 COMMIT_INTENT 后拒绝回滚。
-- 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
-- metadata 映射/注入、notification/lifecycle/quota/config 转换、服务账号 token 重签、XL2 严格解码/签名、事务提交/回滚/前向恢复/指纹漂移的单元测试。
+- 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与历史 OpenStor E2E 提交 `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
+- metadata 映射/注入、现代校验和/上传身份/逻辑分片/event-hold 校验与往返转换、notification/lifecycle/quota/config 转换、服务账号 token 重签、XL2 严格解码/签名、事务提交/回滚/前向恢复/指纹漂移的单元测试。
 
 ## 已执行证据
 
-- 本地 Linux 四节点 Loop Device 真实源端到端测试：**通过**（check、convert、verify、OpenStor 四节点回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。
-- `GOWORK=off go test ./...`、`go build ./...`、`go vet ./...`、`git diff --check`：**通过**。
+- 本地 Linux 四节点 Loop Device 真实源端到端测试：**历史上曾在初始目标 `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` 上通过**（check、convert、verify、OpenStor 四节点回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。该次运行早于现代对象状态映射与当前 `d435b92230d6` 目标模块固定版本，不能作为这些行的证据。
+- `GOWORK=off go test ./... -count=1`、聚焦 `GOWORK=off go test -race ./internal/convert -count=1`、`go build ./...`、`go vet ./...`、`bash scripts/check-boundary.sh` 与 `git diff --check`：**通过**（运行记录见 SDD Task 18 日志）。
 
 ## 未验证 / 待完成门槛
 
+- 尚未针对现代目标固定版本重新运行真实源 MinIO 端到端测试，也未覆盖真实源对象携带 `x-minio-internal-crc` 或精确版本化现代状态/event-hold 键的场景。这些映射与拒绝仅由合成转换夹具及目标公开编解码器测试覆盖；真实源场景仍未验证。
 - `.github/workflows/e2e.yml` 与 `Dockerfile.test` 镜像构建尚未在 GitHub Actions 或 Docker 中执行。
 - SBOM 生成以及完整发布制品/许可证/容器隔离检查尚未自动化。
 - 公开发布或兼容性声明前仍需完成法务/来源签核。

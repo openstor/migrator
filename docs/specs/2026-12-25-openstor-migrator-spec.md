@@ -82,8 +82,9 @@ and topology. Floating `main` is never accepted without an exact commit pin.
 | Erasure geometry | Valid geometry accepted by both source and `pkg/osxl`; mandatory E2E fixture uses the pinned MinIO default (`2` data + `2` parity on four drives) |
 | Data layout | Standard `bucket/object/xl.meta` plus `bucket/object/<dataDir>/part.N` data directories, and inline data in `xl.meta` |
 | Source availability | Cleanly stopped, offline, read-only-consistent; all four drives present |
-| Initial target OpenStor commit | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (pinned in `test/e2e/sources.json`; built from source, no release binary) |
-| Target migrator | Built from the migrator commit under test with `pkg/osxl` and `pkg/migration` pinned by the module graph |
+| Initial target OpenStor commit | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (historical E2E pin in `test/e2e/sources.json`; built from source, no release binary) |
+| Current target module pin | `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` in `go.mod`, providing the public Apache-2.0 `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages; `migration.TargetFormatVersion` remains `1` |
+| Target migrator | Built from the migrator commit under test with the public target packages pinned by the module graph |
 
 A source deployment that does not match every row is rejected with an explicit
 blocking report. Supporting another source release, backend, pool/set topology,
@@ -122,6 +123,12 @@ Supported initial features (all must be exercised by unit or E2E coverage):
   `logger_webhook`, `audit_webhook`, and `notify_webhook` (Webhook only).
   Every key is validated against the target contract; unsupported active
   keys/subsystems are rejected.
+- Modern object state only when present under the exact versioned
+  MinIO-namespaced keys in §3.4 and fully valid under the public target codecs:
+  checksum metadata, multipart part checksum state, completed upload identity,
+  the logical-parts marker, and Object Lock event-hold state. Values are
+  validated as a coherent group against the object version, logical size, and
+  bucket/object identity before conversion.
 
 The following are explicitly rejected, with a blocking preflight error and zero
 writes:
@@ -156,6 +163,13 @@ writes:
   metadata prefixes in `MetaUser`; unknown bucket metadata fields/format
   versions; malformed policy XML/JSON; unknown IAM fields; duplicate or
   non-canonical source ordering/history.
+- Unsupported or malformed modern object state: MinIO internal `crc` metadata
+  (it is opaque/bitrot-related and is never converted into an S3 logical
+  checksum), active multipart checksum markers in `MetaUser`, unknown versions
+  or fields of the versioned checksum/part/identity/logical-parts/event-hold
+  metadata, inconsistent state, or any such state on a delete marker. Existing
+  OpenStor-prefixed keys in source metadata are rejected rather than passed
+  through. No unsupported field is silently dropped.
 - Existing `.openstor.sys` target root content, a target path that collides
   with staged output, a source root containing the backup/state directory, or a
   source fingerprint change between check/staging/commit.
@@ -202,6 +216,17 @@ The target contract has two public, target-owned parts in
    `openstor/migrator` pins this package through `go.mod` and records
    `TargetFormatVersion` and the pinned OpenStor commit in every migration
    manifest. A target contract mismatch is a blocking preflight error.
+
+   To validate the versioned object metadata codecs without duplicating target
+   schemas or importing OpenStor internal packages, the migrator also imports
+   the public Apache-2.0 leaf packages `github.com/openstor/openstor/pkg/s3/checksum`
+   and `github.com/openstor/openstor/pkg/bucket/object/lock`. Those packages
+   have no storage-engine or handler imports and provide the strict codecs used
+   by the target server. `migration.TargetFormatVersion` remains `1`: no OSXL
+   version change and no new target document contract are introduced. The
+   package boundary check allows exactly `pkg/osxl`, `pkg/migration`,
+   `pkg/s3/checksum`, and `pkg/bucket/object/lock`; all other OpenStor package
+   imports are forbidden.
 
 ## 3. On-disk conversion contract
 
@@ -326,11 +351,45 @@ forbidden.
   `X-OpenStor-Internal-Server-Side-Encryption-*` with exact sealed
   values/suffixes validated by the target), compression metadata
   (`compression`, `actual-size`), replication status/timestamp metadata where
-  supported by the target, and internal checksum metadata only when the target
-  contract accepts it.
+  supported by the target, and the validated modern object state rows below.
 - The source inline sentinel `x-minio-internal-inline-data` is not copied as
   target `MetaSys`; target inline state is represented solely by the OSXL
   inline map/presence and derived flags.
+- **MinIO internal `crc` is rejected.** The source key
+  `x-minio-internal-crc` is opaque/bitrot-related metadata, not an S3 logical
+  checksum. It is never mapped to a logical-checksum target key, never dropped,
+  and never passed through under an invented target prefix. A source that
+  contains it is blocked before writes.
+- **Modern versioned object state mappings** are explicit, case-insensitive
+  source-key matches with exact canonical target keys. Values are preserved
+  byte-for-byte after strict validation; no unknown fields or partial state are
+  copied or dropped.
+
+| MinIO source key (case-insensitive) | Target key | Required validation and cross-key rules |
+| --- | --- | --- |
+| `x-minio-internal-s3-checksum-v1` | `X-OpenStor-Internal-S3-Checksum-V1` | Strict target V1 codec; supported algorithm/type matrix; valid base64 digest length; composite digest carries a positive part count and rejects CRC64NVME composite |
+| `x-minio-internal-s3-part-checksums-v1` | `X-OpenStor-Internal-S3-Part-Checksums-V1` | Strict target V1 codec; non-empty consecutive parts starting at 1; unique positive numbers, non-negative sizes and raw digest lengths; must accompany checksum metadata; totals logical object size; finalization must equal the checksum metadata digest and algorithm/type |
+| `x-minio-internal-s3-upload-identity-v1` | `X-OpenStor-Internal-S3-Upload-Identity-V1` | Strict target V1 codec; `Completed` must be true; bucket/object equal the converted object; version ID/null state matches the converted object version (empty unversioned or literal `null` for a zero version, lowercase UUID for a nonzero version) |
+| `x-minio-internal-s3-logical-parts-v1` | `X-OpenStor-Internal-S3-Logical-Parts-V1` | Canonical base64 SHA-256 marker equal to `checksum.LogicalPartStateMarker` of the raw part-state value; requires valid part-state metadata; multi-part state requires a matching completed upload identity |
+| `x-minio-internal-s3-event-hold-v1` | `X-OpenStor-Internal-s3-event-hold-v1` | Strict target event-hold codec; valid mode (`GOVERNANCE`/`COMPLIANCE`), state (`ON`/`OFF`), and bounded single-unit duration; ON requires a duration; OFF requires nonzero `HighWater` and `ReleasedAt`; object versions only |
+
+- Checksum metadata, part state, logical-parts marker, upload identity, and
+  event-hold metadata are all rejected on delete markers. Multi-part checksum
+  state without checksum metadata, composite checksum metadata without part
+  state, a checksum digest mismatch, an invalid marker hash, an incomplete or
+  mismatched identity, or malformed/unsupported event-hold state blocks the
+  migration before any write.
+- Source keys already using the `X-OpenStor-Internal-` / `x-openstor-internal-`
+  prefix are rejected rather than passed through, even when their shape looks
+  valid. `x-minio-multipart-checksum` and `x-minio-multipart-checksum-type` in
+  `MetaUser` are rejected as active multipart checksum markers. Active
+  `.minio.sys/multipart` upload state remains a blocking error.
+- The pinned real MinIO source does not emit the exact versioned `s3-*-v1`
+  source keys in the table above; support is therefore proven with synthetic
+  conversion fixtures and target codec round trips. Real-source E2E scenarios
+  for these rows, and for rejection of a real source object carrying `crc`,
+  remain not verified until executed against the pinned MinIO cluster and the
+  modern OpenStor target.
 - Transition/restore/free-version keys, tier keys, `transition-reference`,
   `transition-delete-intent`, `transition-restore-parts`, and any key that
   would create or modify transition state are rejected.
@@ -588,10 +647,13 @@ call this a rollback transaction.
 The repository must contain table-driven tests for every mapping row and
 rejection code: XL2 envelope/header/meta decoding, source signature
 recomputation, every metadata key mapping and collision, reserved/wrapped
-prefix injection, inline key/presence/flags, ordering/null/delete-marker
-semantics, PartIndices/compression/encryption checks, bucket/IAM/config/policy/
+prefix injection, modern checksum/part/identity/logical-parts/event-hold codec
+validation, CRC non-conversion, delete-marker state rejection, inline
+key/presence/flags, ordering/null/delete-marker semantics,
+PartIndices/compression/encryption checks, bucket/IAM/config/policy/
 ARN/notification conversion, target contract round trips, journal state
 transitions, path/symlink confinement, backup integrity, and secret redaction.
+`migration.TargetFormatVersion` is pinned to `1` by test.
 Use fixed fixtures under `testdata/` with preserved AGPL provenance and
 license headers.
 
@@ -672,6 +734,15 @@ The E2E entrypoint performs:
    manifests, hashes, and the test report as artifacts.
 
 ### 6.3 E2E fixture and verification matrix
+
+> **Modern metadata E2E gap:** the pinned real MinIO source does not emit the
+> exact versioned `x-minio-internal-s3-*-v1` / `x-minio-internal-s3-event-hold-v1`
+> source keys accepted in §3.4. Their conversion is verified by synthetic
+> conversion fixtures and target public-codec tests, not by the real-source
+> fixture below. Real-source scenarios that upload checksummed MinIO objects
+> (expected rejection of `x-minio-internal-crc`) or inject and round-trip the
+> exact versioned state keys against the modern target remain **not verified**
+> until executed and recorded; no supported-source claim covers those rows yet.
 
 The mandatory real-source fixture must include at least:
 
