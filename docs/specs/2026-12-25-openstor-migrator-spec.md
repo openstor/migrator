@@ -368,17 +368,25 @@ forbidden.
 | MinIO source key (case-insensitive) | Target key | Required validation and cross-key rules |
 | --- | --- | --- |
 | `x-minio-internal-s3-checksum-v1` | `X-OpenStor-Internal-S3-Checksum-V1` | Strict target V1 codec; supported algorithm/type matrix; valid base64 digest length; composite digest carries a positive part count and rejects CRC64NVME composite |
-| `x-minio-internal-s3-part-checksums-v1` | `X-OpenStor-Internal-S3-Part-Checksums-V1` | Strict target V1 codec; non-empty consecutive parts starting at 1; unique positive numbers, non-negative sizes and raw digest lengths; must accompany checksum metadata; totals logical object size; finalization must equal the checksum metadata digest and algorithm/type |
-| `x-minio-internal-s3-upload-identity-v1` | `X-OpenStor-Internal-S3-Upload-Identity-V1` | Strict target V1 codec; `Completed` must be true; bucket/object equal the converted object; version ID/null state matches the converted object version (empty unversioned or literal `null` for a zero version, lowercase UUID for a nonzero version) |
+| `x-minio-internal-s3-part-checksums-v1` | `X-OpenStor-Internal-S3-Part-Checksums-V1` | Strict target V1 codec; non-empty consecutive parts starting at 1; unique positive numbers, non-negative sizes and raw digest lengths; must accompany checksum metadata; totals target logical object size; finalization must equal the checksum metadata digest and algorithm/type; state must match the converted physical object layout: unmarked state matches physical part numbers and logical per-part sizes, while marker-compacted state matches multi-part physical layout exactly or is physical part 1 covering the whole logical object size |
+| `x-minio-internal-s3-upload-identity-v1` | `X-OpenStor-Internal-S3-Upload-Identity-V1` | Strict target V1 codec; `Completed` must be true; bucket/object equal the converted object; version ID/null state matches the converted object version (lowercase UUID for a nonzero version) and converted bucket versioning state for a zero version (empty/false unversioned form only for an unversioned bucket; literal `null`/true form only for a versioning-enabled or suspended bucket) |
 | `x-minio-internal-s3-logical-parts-v1` | `X-OpenStor-Internal-S3-Logical-Parts-V1` | Canonical base64 SHA-256 marker equal to `checksum.LogicalPartStateMarker` of the raw part-state value; requires valid part-state metadata; multi-part state requires a matching completed upload identity |
-| `x-minio-internal-s3-event-hold-v1` | `X-OpenStor-Internal-s3-event-hold-v1` | Strict target event-hold codec; valid mode (`GOVERNANCE`/`COMPLIANCE`), state (`ON`/`OFF`), and bounded single-unit duration; ON requires a duration; OFF requires nonzero `HighWater` and `ReleasedAt`; object versions only |
+| `x-minio-internal-s3-event-hold-v1` | `X-OpenStor-Internal-s3-event-hold-v1` | Strict target event-hold codec; valid mode (`GOVERNANCE`/`COMPLIANCE`), state (`ON`/`OFF`), and bounded single-unit duration; ON requires a duration; OFF requires nonzero `HighWater` and `ReleasedAt`; object versions only; the converted bucket must have Object Lock enabled from its converted object-lock configuration (not the legacy `LockEnabled` boolean) |
 
 - Checksum metadata, part state, logical-parts marker, upload identity, and
   event-hold metadata are all rejected on delete markers. Multi-part checksum
   state without checksum metadata, composite checksum metadata without part
   state, a checksum digest mismatch, an invalid marker hash, an incomplete or
-  mismatched identity, or malformed/unsupported event-hold state blocks the
-  migration before any write.
+  mismatched identity, a part-state physical layout or marker-shape mismatch,
+  a zero-version identity/versioning mismatch, event-hold state on a bucket
+  whose converted object-lock configuration is absent/disabled, or
+  malformed/unsupported event-hold state blocks the migration before any write.
+- Logical object size derivation follows target `crypto.GetActualSize`:
+  compressed objects use the target internal `actual-size` metadata, encrypted
+  non-compressed objects use decrypted size, and legacy plaintext objects fall
+  back to part size when actual sizes are absent. Part-state totals and
+  per-part state sizes must remain coherent with that layout and with the
+  converted physical parts; malformed compressed or encrypted layouts reject.
 - Source keys already using the `X-OpenStor-Internal-` / `x-openstor-internal-`
   prefix are rejected rather than passed through, even when their shape looks
   valid. `x-minio-multipart-checksum` and `x-minio-multipart-checksum-type` in
@@ -429,10 +437,15 @@ For every object version on every drive:
 ### 3.6 Compression and local encryption
 
 - Compression metadata is accepted only when the codec is in the target's
-  supported codec set, `PartIndices` is empty/absent, `PartActualSizes` is
+  supported codec set, `PartIndices` is empty/absent, the target internal
+  `actual-size` metadata is present and non-negative, `PartActualSizes` is
   consistent with every part/logical size, and the target contract confirms
   the compressed layout is representable. Otherwise reject with an explicit
   compression blocker and require the separate authenticated S3-copy mode.
+- Encrypted non-compressed objects must have a valid target decrypted size for
+  the whole encrypted payload or, for encrypted multipart objects, for every
+  physical part; per-part logical sizes and part-state totals must be coherent
+  with that decrypted size. Invalid encrypted stream sizes reject before writes.
 - SSE-C metadata preserves the source algorithm identifier, IV, and sealed-key
   values after prefix mapping, validates exact algorithm/version and per-version
   consistency, and is verified by target readback with the client key.

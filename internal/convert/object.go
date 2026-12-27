@@ -3,6 +3,8 @@
 package convert
 
 import (
+	"bytes"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"sort"
@@ -10,12 +12,67 @@ import (
 	"strings"
 
 	"github.com/openstor/migrator/internal/source/xl2"
+	"github.com/openstor/openstor-kits/sio"
 	objectlock "github.com/openstor/openstor/pkg/bucket/object/lock"
+	"github.com/openstor/openstor/pkg/migration"
 	"github.com/openstor/openstor/pkg/osxl"
 	"github.com/openstor/openstor/pkg/s3/checksum"
 )
 
-func convertUserObject(objectRel string, bucket, object string, sources []xl2.ObjectSource, drives []Drive, mk *masterKey) ([][]byte, map[string]struct{}, bool, error) {
+type bucketVersioningState uint8
+
+const (
+	bucketVersioningUnversioned bucketVersioningState = iota
+	bucketVersioningEnabled
+	bucketVersioningSuspended
+)
+
+type bucketState struct {
+	lockEnabled bool
+	versioning  bucketVersioningState
+}
+
+// enabledObjectLockConfigXML is the exact target object-lock document that
+// also forces bucket versioning enabled during target metadata loading.
+const enabledObjectLockConfigXML = `<ObjectLockConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><ObjectLockEnabled>Enabled</ObjectLockEnabled></ObjectLockConfiguration>`
+
+func bucketStateFromConvertedMetadata(data []byte) (bucketState, error) {
+	input, err := migration.DecodeBucketMetadata(data)
+	if err != nil {
+		return bucketState{}, err
+	}
+	var state bucketState
+	if len(input.ObjectLockConfigXML) != 0 {
+		cfg, err := objectlock.ParseObjectLockConfig(bytes.NewReader(input.ObjectLockConfigXML))
+		if err != nil {
+			return bucketState{}, err
+		}
+		state.lockEnabled = cfg.ObjectLockEnabled == "Enabled"
+	}
+	if len(input.VersioningConfigXML) != 0 {
+		var doc struct {
+			XMLName xml.Name `xml:"VersioningConfiguration"`
+			Status  string   `xml:"Status"`
+		}
+		if err := xml.Unmarshal(input.VersioningConfigXML, &doc); err != nil {
+			return bucketState{}, err
+		}
+		switch doc.Status {
+		case "Enabled":
+			state.versioning = bucketVersioningEnabled
+		case "Suspended":
+			state.versioning = bucketVersioningSuspended
+		default:
+			return bucketState{}, fmt.Errorf("unsupported converted bucket versioning status %q", doc.Status)
+		}
+	}
+	if bytes.Equal(input.ObjectLockConfigXML, []byte(enabledObjectLockConfigXML)) {
+		state.versioning = bucketVersioningEnabled
+	}
+	return state, nil
+}
+
+func convertUserObject(objectRel string, bucket, object string, sources []xl2.ObjectSource, drives []Drive, mk *masterKey, bucketState bucketState) ([][]byte, map[string]struct{}, bool, error) {
 	if len(sources) != 4 || len(drives) != 4 {
 		return nil, nil, false, errors.New("expected exactly four drives")
 	}
@@ -91,7 +148,7 @@ func convertUserObject(objectRel string, bucket, object string, sources []xl2.Ob
 					return nil, nil, false, fmt.Errorf("object %s: %w", objectRel, err)
 				}
 			}
-			version, inline, err := convertSourceEntry(entry, srcMeta, drive, objectRel, bucket, object, preMapped[i])
+			version, inline, err := convertSourceEntry(entry, srcMeta, drive, objectRel, bucket, object, preMapped[i], bucketState)
 			if err != nil {
 				return nil, nil, false, err
 			}
@@ -211,7 +268,7 @@ func compareSourceEntries(a, b xl2.Entry, driveA, driveB int) error {
 	return nil
 }
 
-func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel, bucket, object string, mapped mappedMeta) (osxl.Version, bool, error) {
+func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel, bucket, object string, mapped mappedMeta, bucketState bucketState) (osxl.Version, bool, error) {
 	v := entry.Version
 	switch v.Type {
 	case 1:
@@ -249,10 +306,11 @@ func convertSourceEntry(entry xl2.Entry, meta *xl2.Meta, drive int, objectRel, b
 		if obj.ErasureIndex != expectedIndex {
 			return osxl.Version{}, false, fmt.Errorf("object %s drive %d erasure index %d, want %d", objectRel, drive, obj.ErasureIndex, expectedIndex)
 		}
-		if err := validateObjectCompression(obj, mapped); err != nil {
+		layout, err := validateObjectLayout(obj, mapped)
+		if err != nil {
 			return osxl.Version{}, false, fmt.Errorf("object %s: %w", objectRel, err)
 		}
-		if err := validateObjectStateMetadata(mapped.MetaSys, bucket, object, obj.VersionID, obj); err != nil {
+		if err := validateObjectStateMetadata(mapped.MetaSys, bucket, object, obj.VersionID, obj, layout, bucketState); err != nil {
 			return osxl.Version{}, false, fmt.Errorf("object %s: %w", objectRel, err)
 		}
 		inlineKey := osxl.VersionKey(obj.VersionID)
@@ -367,7 +425,120 @@ func validateDeleteMarkerStateMetadata(metaSys map[string][]byte) error {
 	return nil
 }
 
-func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object string, versionID [16]byte, obj *xl2.Object) error {
+type objectLayout struct {
+	logicalSize      int64
+	logicalPartSizes []int64
+}
+
+const (
+	targetCompressionKey        = "X-OpenStor-Internal-compression"
+	targetActualSizeKey         = "X-OpenStor-Internal-actual-size"
+	targetEncryptedMultipartKey = "X-OpenStor-Internal-Encrypted-Multipart"
+)
+
+func validateObjectLayout(obj *xl2.Object, mapped mappedMeta) (objectLayout, error) {
+	partLogical := make([]int64, len(obj.PartNumbers))
+	if mapped.HasCompression {
+		raw, ok := mapped.MetaSys[targetActualSizeKey]
+		if !ok {
+			return objectLayout{}, errors.New("compression metadata missing actual-size")
+		}
+		declared, err := strconv.ParseInt(string(raw), 10, 64)
+		if err != nil || declared < 0 {
+			return objectLayout{}, errors.New("invalid compression actual-size metadata")
+		}
+		maxInt64 := int64(^uint64(0) >> 1)
+		var sum int64
+		for _, size := range obj.PartActualSizes {
+			if size < 0 || size > maxInt64-sum {
+				return objectLayout{}, errors.New("invalid compressed part actual size")
+			}
+			sum += size
+		}
+		if sum != declared {
+			return objectLayout{}, fmt.Errorf("compressed part actual sizes sum %d != actual-size %d", sum, declared)
+		}
+		copy(partLogical, obj.PartActualSizes)
+		return objectLayout{logicalSize: declared, logicalPartSizes: partLogical}, nil
+	}
+	if hasEncryptionMetadata(mapped.MetaSys) {
+		encryptedMultipart := false
+		if len(obj.PartNumbers) > 0 {
+			if _, ok := mapped.MetaSys[targetEncryptedMultipartKey]; ok {
+				validParts := true
+				for _, size := range obj.PartSizes {
+					if _, err := sio.DecryptedSize(uint64(size)); err != nil {
+						validParts = false
+						break
+					}
+				}
+				if validParts {
+					etag := ""
+					if value, ok := mapped.MetaUser["md5Sum"]; ok {
+						etag = value
+					} else if value, ok := mapped.MetaUser["etag"]; ok {
+						etag = value
+					}
+					encryptedMultipart = len(etag) != 32
+				}
+			}
+		}
+		maxInt64 := int64(^uint64(0) >> 1)
+		var logicalSize int64
+		if encryptedMultipart {
+			var total int64
+			for _, size := range obj.PartSizes {
+				decrypted, err := sio.DecryptedSize(uint64(size))
+				if err != nil {
+					return objectLayout{}, fmt.Errorf("invalid encrypted multipart part size %d: %w", size, err)
+				}
+				if decrypted > uint64(maxInt64) || int64(decrypted) > maxInt64-total {
+					return objectLayout{}, errors.New("encrypted multipart logical size overflow")
+				}
+				total += int64(decrypted)
+			}
+			logicalSize = total
+		} else {
+			decrypted, err := sio.DecryptedSize(uint64(obj.Size))
+			if err != nil {
+				return objectLayout{}, fmt.Errorf("invalid encrypted object size %d: %w", obj.Size, err)
+			}
+			if decrypted > uint64(maxInt64) {
+				return objectLayout{}, errors.New("encrypted object logical size overflow")
+			}
+			logicalSize = int64(decrypted)
+		}
+		copy(partLogical, obj.PartActualSizes)
+		return objectLayout{logicalSize: logicalSize, logicalPartSizes: partLogical}, nil
+	}
+	for i := range obj.PartNumbers {
+		if obj.PartActualSizes[i] != 0 || obj.PartSizes[i] == 0 {
+			partLogical[i] = obj.PartActualSizes[i]
+		} else {
+			partLogical[i] = obj.PartSizes[i]
+		}
+	}
+	return objectLayout{logicalSize: obj.Size, logicalPartSizes: partLogical}, nil
+}
+
+func hasEncryptionMetadata(metaSys map[string][]byte) bool {
+	for _, key := range []string{
+		"X-OpenStor-Internal-Server-Side-Encryption-S3-Sealed-Key",
+		"X-OpenStor-Internal-Server-Side-Encryption-Sealed-Key",
+		targetEncryptedMultipartKey,
+		"X-OpenStor-Internal-Server-Side-Encryption-Iv",
+		"X-OpenStor-Internal-Server-Side-Encryption-Seal-Algorithm",
+		"X-OpenStor-Internal-Server-Side-Encryption-S3-Kms-Key-Id",
+		"X-OpenStor-Internal-Server-Side-Encryption-S3-Kms-Sealed-Key",
+	} {
+		if _, ok := metaSys[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object string, versionID [16]byte, obj *xl2.Object, layout objectLayout, bucketState bucketState) error {
 	rawChecksum, hasChecksum := lookupMappedMetadata(metaSys, checksum.ChecksumMetadataKey)
 	rawPartState, hasPartState := lookupMappedMetadata(metaSys, checksum.PartStateMetadataKey)
 	rawIdentity, hasIdentity := lookupMappedMetadata(metaSys, checksum.UploadIdentityMetadataKey)
@@ -395,11 +566,14 @@ func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object strin
 		if err != nil {
 			return fmt.Errorf("invalid upload identity metadata: %w", err)
 		}
-		if err := validateUploadIdentityState(identity, bucket, object, versionID); err != nil {
+		if err := validateUploadIdentityState(identity, bucket, object, versionID, bucketState.versioning); err != nil {
 			return err
 		}
 	}
 	if hasEventHold {
+		if !bucketState.lockEnabled {
+			return errors.New("event-hold metadata requires enabled bucket Object Lock")
+		}
 		if _, err := objectlock.DecodeEventHoldState(rawEventHold); err != nil {
 			return fmt.Errorf("invalid event-hold metadata: %w", err)
 		}
@@ -426,12 +600,8 @@ func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object strin
 			total += part.Size
 			numbers[i] = part.Number
 		}
-		logicalSize, err := validateSourceLogicalSize(obj)
-		if err != nil {
-			return err
-		}
-		if total != logicalSize {
-			return fmt.Errorf("part checksum sizes total %d != logical object size %d", total, logicalSize)
+		if total != layout.logicalSize {
+			return fmt.Errorf("part checksum sizes total %d != logical object size %d", total, layout.logicalSize)
 		}
 		computed, _, err := state.Finalize(numbers)
 		if err != nil {
@@ -439,6 +609,9 @@ func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object strin
 		}
 		if computed.Algorithm != final.Algorithm || computed.Type != final.Type || computed.Digest != final.Digest {
 			return errors.New("checksum metadata digest does not match part checksum metadata")
+		}
+		if err := validatePartStateShape(obj, layout, state, hasMarker); err != nil {
+			return err
 		}
 	}
 	if hasChecksum && !hasPartState {
@@ -448,8 +621,18 @@ func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object strin
 		if hasMarker {
 			return errors.New("logical part state marker requires part checksum metadata")
 		}
-		if final.Type == checksum.FULL_OBJECT && final.Algorithm.SupportsFullObject() && hasIdentity {
-			return errors.New("full-object checksum metadata with upload identity requires part checksum metadata")
+		if final.Type == checksum.FULL_OBJECT {
+			if len(obj.PartNumbers) > 1 {
+				return errors.New("full-object checksum metadata without part checksum metadata cannot describe multiple physical parts")
+			}
+			if len(obj.PartNumbers) == 1 {
+				if obj.PartNumbers[0] != 1 || layout.logicalPartSizes[0] != layout.logicalSize {
+					return errors.New("full-object checksum metadata without part checksum metadata does not match logical object size")
+				}
+			}
+			if final.Algorithm.SupportsFullObject() && hasIdentity {
+				return errors.New("full-object checksum metadata with upload identity requires part checksum metadata")
+			}
 		}
 	}
 	if hasMarker {
@@ -466,7 +649,51 @@ func validateObjectStateMetadata(metaSys map[string][]byte, bucket, object strin
 	return nil
 }
 
-func validateUploadIdentityState(identity checksum.UploadIdentity, bucket, object string, versionID [16]byte) error {
+func validatePartStateShape(obj *xl2.Object, layout objectLayout, state checksum.PartState, marked bool) error {
+	n := len(obj.PartNumbers)
+	if n != len(layout.logicalPartSizes) {
+		return errors.New("object physical part layout does not match logical part sizes")
+	}
+	if marked {
+		switch {
+		case n > 1:
+			if len(state.Parts) != n {
+				return fmt.Errorf("marked logical part state has %d parts, physical object has %d", len(state.Parts), n)
+			}
+			for i := 0; i < n; i++ {
+				if state.Parts[i].Number != obj.PartNumbers[i] || state.Parts[i].Size != layout.logicalPartSizes[i] {
+					return fmt.Errorf("marked logical part state part %d does not match physical part %d", state.Parts[i].Number, obj.PartNumbers[i])
+				}
+			}
+		case n == 1:
+			if obj.PartNumbers[0] != 1 || layout.logicalPartSizes[0] != layout.logicalSize {
+				return errors.New("marked logical part state with one physical part requires part 1 covering the whole logical object size")
+			}
+		}
+		return nil
+	}
+	switch {
+	case n > 0:
+		if len(state.Parts) != n {
+			return fmt.Errorf("logical part state has %d parts, physical object has %d", len(state.Parts), n)
+		}
+		for i := 0; i < n; i++ {
+			if state.Parts[i].Number != obj.PartNumbers[i] || state.Parts[i].Size != layout.logicalPartSizes[i] {
+				return fmt.Errorf("logical part state part %d does not match physical part %d", state.Parts[i].Number, obj.PartNumbers[i])
+			}
+		}
+	case n == 0:
+		if state.Type != checksum.FULL_OBJECT {
+			return errors.New("composite logical part state requires physical parts")
+		}
+		if len(state.Parts) != 1 || state.Parts[0].Number != 1 || state.Parts[0].Size != layout.logicalSize {
+			return errors.New("logical part state without physical parts must describe part 1 covering the whole logical object size")
+		}
+	}
+	return nil
+}
+
+func validateUploadIdentityState(identity checksum.UploadIdentity, bucket, object string, versionID [16]byte, versioning bucketVersioningState) error {
 	if !identity.Completed {
 		return errors.New("upload identity metadata is not completed")
 	}
@@ -474,59 +701,23 @@ func validateUploadIdentityState(identity checksum.UploadIdentity, bucket, objec
 		return fmt.Errorf("upload identity metadata refers to %s/%s, want %s/%s", identity.Bucket, identity.Object, bucket, object)
 	}
 	if versionID == ([16]byte{}) {
-		unversioned := identity.VersionID == "" && !identity.NullVersion
-		nullVersion := identity.VersionID == "null" && identity.NullVersion
-		if !unversioned && !nullVersion {
-			return fmt.Errorf("upload identity version %q/null=%v does not match null-version object", identity.VersionID, identity.NullVersion)
+		switch versioning {
+		case bucketVersioningUnversioned:
+			if identity.VersionID != "" || identity.NullVersion {
+				return fmt.Errorf("upload identity version %q/null=%v must use the empty unversioned form for an unversioned bucket", identity.VersionID, identity.NullVersion)
+			}
+		case bucketVersioningEnabled, bucketVersioningSuspended:
+			if identity.VersionID != "null" || !identity.NullVersion {
+				return fmt.Errorf("upload identity version %q/null=%v must use the literal null form for a versioned or suspended bucket", identity.VersionID, identity.NullVersion)
+			}
+		default:
+			return errors.New("invalid converted bucket versioning state")
 		}
 		return nil
 	}
 	want := hexUUID(versionID)
 	if identity.NullVersion || identity.VersionID != want {
 		return fmt.Errorf("upload identity version %q/null=%v does not match object version %s", identity.VersionID, identity.NullVersion, want)
-	}
-	return nil
-}
-
-func validateSourceLogicalSize(obj *xl2.Object) (int64, error) {
-	var total int64
-	anyNonZero := false
-	for _, size := range obj.PartActualSizes {
-		if size < 0 || size > int64(^uint64(0)>>1)-total {
-			return 0, errors.New("invalid logical part actual size")
-		}
-		if size != 0 {
-			anyNonZero = true
-		}
-		total += size
-	}
-	if anyNonZero || obj.Size == 0 {
-		return total, nil
-	}
-	return obj.Size, nil
-}
-
-func validateObjectCompression(obj *xl2.Object, mapped mappedMeta) error {
-	if !mapped.HasCompression {
-		return nil
-	}
-	actualMeta, ok := mapped.MetaSys["X-OpenStor-Internal-actual-size"]
-	if !ok {
-		return errors.New("compression metadata missing actual-size")
-	}
-	declared, err := strconv.ParseInt(string(actualMeta), 10, 64)
-	if err != nil || declared < 0 {
-		return errors.New("invalid compression actual-size metadata")
-	}
-	var sum int64
-	for _, size := range obj.PartActualSizes {
-		if size < 0 || size > int64(^uint64(0)>>1)-sum {
-			return errors.New("invalid compressed part actual size")
-		}
-		sum += size
-	}
-	if sum != declared {
-		return fmt.Errorf("compressed part actual sizes sum %d != actual-size %d", sum, declared)
 	}
 	return nil
 }

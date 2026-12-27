@@ -46,7 +46,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 ## 当前状态
 
-初始受支持矩阵与真实源 Loop Device 端到端测试编排已实现：严格 XL2 1.3 解析、通过 `pkg/osxl` 转换为 OSXL 1.0、metadata 键映射、bucket/IAM/config/notification 转换、通过 `pkg/migration` 生成目标系统对象，以及 `check`、`convert`、`verify`、`recover`、`rollback` 事务 CLI。
+初始受支持矩阵与真实源 Loop Device 端到端测试编排已实现：严格 XL2 1.3 解析、通过 `pkg/osxl` 转换为 OSXL 1.0、metadata 键映射（含转换后桶 Object Lock/版本控制上下文、目标逻辑大小规则与物理分片/标记一致性校验）、bucket/IAM/config/notification 转换、通过 `pkg/migration` 生成目标系统对象，以及 `check`、`convert`、`verify`、`recover`、`rollback` 事务 CLI。
 
 四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。GitHub Actions E2E 工作流与容器镜像构建尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
 

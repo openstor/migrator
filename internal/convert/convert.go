@@ -235,7 +235,10 @@ func Preflight(opts Options) (*Plan, error) {
 	var systemDocs []SystemDoc
 	var objectCount int
 	needsMaster := false
-	// Parse system and user objects.
+	bucketStates := make(map[string]bucketState)
+	var userObjectRels []string
+	// Convert system state first so every user object sees its converted
+	// bucket Object Lock and versioning context before validation.
 	for _, objectRel := range objectRels {
 		if strings.HasPrefix(objectRel, ".minio.sys/tmp/") || strings.HasPrefix(objectRel, ".minio.sys/buckets/.heal/mrf/") {
 			systemPrefixes = append(systemPrefixes, objectRel+"/")
@@ -244,53 +247,62 @@ func Preflight(opts Options) (*Plan, error) {
 		if strings.HasPrefix(objectRel, ".minio.sys/multipart/") {
 			return nil, fmt.Errorf("unsupported non-empty multipart upload state %s", objectRel)
 		}
-		isSystem := strings.HasPrefix(objectRel, ".minio.sys/")
-		if isSystem {
-			systemKey := strings.TrimPrefix(objectRel, ".minio.sys/")
-			kind, bucketName, derived, err := classifySystemObject(systemKey)
-			if err != nil {
-				return nil, err
-			}
-			if derived {
-				omitted = append(omitted, OmittedDerived{Key: systemKey, Reason: "derived MinIO cache"})
-				systemPrefixes = append(systemPrefixes, objectRel+"/")
-				continue
-			}
-			// Parse metadata on all drives and validate cross-drive identity.
-			sources, modTime, err := parseObjectSources(objectRel, drives, inventories)
-			if err != nil {
-				return nil, err
-			}
-			content, err := xl2.DecodeSystemObjectContent(sources)
-			if err != nil {
-				return nil, fmt.Errorf("decode system object %s: %w", systemKey, err)
-			}
-			if kind != sysBucketMetadata {
-				content, err = decryptSourceMinioSystemDocument(content, systemKey, mk, opts.SourceCredentials)
-				if err != nil {
-					return nil, err
-				}
-			}
-			targetContent, note, neededTargets, err := convertSystemDocument(kind, bucketName, content, plan, targetRootSecret)
-			if err != nil {
-				return nil, fmt.Errorf("convert system object %s: %w", systemKey, err)
-			}
-			if note != "" {
-				plan.Manifest.Notes = append(plan.Manifest.Notes, note)
-			}
-			_ = neededTargets
-			if len(targetContent) != 0 {
-				systemDocs = append(systemDocs, SystemDoc{Key: systemKey, Data: targetContent, ModTime: modTime, Kind: kind.String()})
-			}
+		if !strings.HasPrefix(objectRel, ".minio.sys/") {
+			userObjectRels = append(userObjectRels, objectRel)
+			continue
+		}
+		systemKey := strings.TrimPrefix(objectRel, ".minio.sys/")
+		kind, bucketName, derived, err := classifySystemObject(systemKey)
+		if err != nil {
+			return nil, err
+		}
+		if derived {
+			omitted = append(omitted, OmittedDerived{Key: systemKey, Reason: "derived MinIO cache"})
 			systemPrefixes = append(systemPrefixes, objectRel+"/")
 			continue
 		}
+		// Parse metadata on all drives and validate cross-drive identity.
+		sources, modTime, err := parseObjectSources(objectRel, drives, inventories)
+		if err != nil {
+			return nil, err
+		}
+		content, err := xl2.DecodeSystemObjectContent(sources)
+		if err != nil {
+			return nil, fmt.Errorf("decode system object %s: %w", systemKey, err)
+		}
+		if kind != sysBucketMetadata {
+			content, err = decryptSourceMinioSystemDocument(content, systemKey, mk, opts.SourceCredentials)
+			if err != nil {
+				return nil, err
+			}
+		}
+		targetContent, note, neededTargets, err := convertSystemDocument(kind, bucketName, content, plan, targetRootSecret)
+		if err != nil {
+			return nil, fmt.Errorf("convert system object %s: %w", systemKey, err)
+		}
+		if note != "" {
+			plan.Manifest.Notes = append(plan.Manifest.Notes, note)
+		}
+		_ = neededTargets
+		if len(targetContent) != 0 {
+			systemDocs = append(systemDocs, SystemDoc{Key: systemKey, Data: targetContent, ModTime: modTime, Kind: kind.String()})
+			if kind == sysBucketMetadata {
+				state, err := bucketStateFromConvertedMetadata(targetContent)
+				if err != nil {
+					return nil, fmt.Errorf("convert system object %s: %w", systemKey, err)
+				}
+				bucketStates[bucketName] = state
+			}
+		}
+		systemPrefixes = append(systemPrefixes, objectRel+"/")
+	}
+	for _, objectRel := range userObjectRels {
 		sources, _, err := parseObjectSources(objectRel, drives, inventories)
 		if err != nil {
 			return nil, err
 		}
 		bucketName, objectName := splitObjectRel(objectRel)
-		targetMetas, referenced, needs, err := convertUserObject(objectRel, bucketName, objectName, sources, drives, mk)
+		targetMetas, referenced, needs, err := convertUserObject(objectRel, bucketName, objectName, sources, drives, mk, bucketStates[bucketName])
 		if err != nil {
 			return nil, err
 		}

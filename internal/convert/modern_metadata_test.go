@@ -95,7 +95,7 @@ func modernSourceMeta(metaSys map[string][]byte) []xl2.ObjectSource {
 	return sources
 }
 
-func convertModernObject(t *testing.T, metaSys map[string][]byte) ([][]byte, error) {
+func convertModernObjectWithState(t *testing.T, metaSys map[string][]byte, state bucketState) ([][]byte, error) {
 	t.Helper()
 	base := t.TempDir()
 	drives := make([]Drive, 4)
@@ -106,8 +106,13 @@ func convertModernObject(t *testing.T, metaSys map[string][]byte) ([][]byte, err
 		}
 		drives[i] = Drive{Index: i, Root: root}
 	}
-	metas, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", modernSourceMeta(metaSys), drives, nil)
+	metas, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", modernSourceMeta(metaSys), drives, nil, state)
 	return metas, err
+}
+
+func convertModernObject(t *testing.T, metaSys map[string][]byte) ([][]byte, error) {
+	t.Helper()
+	return convertModernObjectWithState(t, metaSys, bucketState{})
 }
 
 func decodeConvertedObject(t *testing.T, raw []byte) *osxl.Object {
@@ -134,11 +139,11 @@ func TestModernStateMetadataRoundTripConversion(t *testing.T) {
 	source := map[string][]byte{
 		srcChecksumKey:       []byte(validChecksumJSON),
 		srcPartStateKey:      []byte(validPartStateJSON),
-		srcUploadIdentityKey: []byte(validIdentityJSON),
+		srcUploadIdentityKey: []byte(validNullIdentityJSON),
 		srcLogicalPartsKey:   []byte(marker),
 		srcEventHoldKey:      []byte(validEventHoldJSON),
 	}
-	metas, err := convertModernObject(t, source)
+	metas, err := convertModernObjectWithState(t, source, bucketState{lockEnabled: true, versioning: bucketVersioningEnabled})
 	if err != nil {
 		t.Fatalf("conversion rejected valid modern metadata: %v", err)
 	}
@@ -147,7 +152,7 @@ func TestModernStateMetadataRoundTripConversion(t *testing.T) {
 		for key, want := range map[string]string{
 			tgtChecksumKey:       validChecksumJSON,
 			tgtPartStateKey:      validPartStateJSON,
-			tgtUploadIdentityKey: validIdentityJSON,
+			tgtUploadIdentityKey: validNullIdentityJSON,
 			tgtLogicalPartsKey:   marker,
 			tgtEventHoldKey:      validEventHoldJSON,
 		} {
@@ -215,11 +220,10 @@ func TestModernStateMetadataNonzeroLogicalSizeConversion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identityJSON := `{"version":1,"uploadId":"upload-8","bucket":"mybucket","object":"obj","initiated":"2026-01-01T00:00:00Z","completed":true}`
 	metaSys := map[string][]byte{
 		srcChecksumKey:       []byte(encodedChecksum),
 		srcPartStateKey:      []byte(encodedParts),
-		srcUploadIdentityKey: []byte(identityJSON),
+		srcUploadIdentityKey: []byte(validNullIdentityJSON),
 		srcLogicalPartsKey:   []byte(logicalMarker(encodedParts)),
 		srcEventHoldKey:      []byte(validEventHoldJSON),
 	}
@@ -268,7 +272,7 @@ func TestModernStateMetadataNonzeroLogicalSizeConversion(t *testing.T) {
 		}
 		drives[i] = Drive{Index: i, Root: root}
 	}
-	metas, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil)
+	metas, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil, bucketState{lockEnabled: true, versioning: bucketVersioningEnabled})
 	if err != nil {
 		t.Fatalf("nonzero state conversion failed: %v", err)
 	}
@@ -301,7 +305,7 @@ func TestModernMetadataRejectsVersionedIdentityMismatch(t *testing.T) {
 		}
 		drives[i] = Drive{Index: i, Root: root}
 	}
-	if _, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil); err == nil {
+	if _, _, _, err := convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil, bucketState{}); err == nil {
 		t.Fatal("conversion accepted upload identity version mismatch")
 	}
 }
@@ -510,7 +514,7 @@ func convertDeleteMarkerMetadataForTest(t *testing.T, metaSys map[string][]byte)
 		}
 		drives[i] = Drive{Index: i, Root: root}
 	}
-	_, _, _, err = convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil)
+	_, _, _, err = convertUserObject("mybucket/obj", "mybucket", "obj", sources, drives, nil, bucketState{})
 	return false, false, false, err
 }
 

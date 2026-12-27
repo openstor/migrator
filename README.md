@@ -73,7 +73,9 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
 
 - Strict XL2 1.3 parsing, OSXL 1.0 conversion through `pkg/osxl`, metadata key/table
   mapping, validated modern checksum/upload-identity/logical-parts/event-hold metadata
-  handling (MinIO internal `crc` is rejected and never treated as an S3 logical checksum),
+  handling with converted bucket Object Lock/versioning context, target logical-size
+  rules, and physical part/marker coherence (MinIO internal `crc` is rejected and never
+  treated as an S3 logical checksum),
   bucket/IAM/config/notification conversion, and target system-object generation through
   `pkg/migration`.
 - Transactional CLI: `check`, `convert`, `verify`, `recover`, and `rollback` with

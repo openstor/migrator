@@ -10,7 +10,7 @@
 - AGPL-3.0 许可证、`NOTICE` 与[来源账本](../provenance.md)。
 - 固定到 `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` 的公开 Apache-2.0 OpenStor 包：`pkg/osxl`、`pkg/migration`、`pkg/s3/checksum` 与 `pkg/bucket/object/lock`；`migration.TargetFormatVersion` 保持为 `1`。
 - 严格 XL2 1.3 解析器、bitrot 校验、OSXL 1.0 转换、metadata/键映射、bucket/IAM/config/notification 转换与目标系统对象生成。
-- 针对已完成对象的现代状态映射：校验和元数据、分片校验和状态、已完成上传身份、逻辑分片标记与 Object Lock event-hold 状态。只有在完整状态通过公开目标编解码器校验并与对象版本、桶名、对象名一致时才逐字节保留；畸形、不完整、冲突、未知或出现在删除标记上的状态一律 fail closed。MinIO 内部 `crc` 会被拒绝，绝不转换为 S3 逻辑校验和；活动分片与源端 OpenStor 前缀键继续保持 fail closed。
+- 针对已完成对象的现代状态映射：校验和元数据、分片校验和状态、已完成上传身份、逻辑分片标记与 Object Lock event-hold 状态。只有在完整状态通过公开目标编解码器校验，并与对象版本、桶名/对象名、转换后的桶 Object Lock/版本控制状态、目标逻辑大小规则（压缩 actual-size、加密解密后大小、旧版明文回退）以及转换后的物理分片/标记布局一致时才逐字节保留；畸形、不完整、冲突、未知或出现在删除标记上的状态一律 fail closed。MinIO 内部 `crc` 会被拒绝，绝不转换为 S3 逻辑校验和；活动分片与源端 OpenStor 前缀键继续保持 fail closed。
 - 事务 CLI `check`、`convert`、`verify`、`recover`、`rollback`，包含源数据备份、持久日志、staging、指纹重校验、前向恢复以及 COMMIT_INTENT 后拒绝回滚。
 - 固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与历史 OpenStor E2E 提交 `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` 的 `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`。
 - metadata 映射/注入、现代校验和/上传身份/逻辑分片/event-hold 校验与往返转换、notification/lifecycle/quota/config 转换、服务账号 token 重签、XL2 严格解码/签名、事务提交/回滚/前向恢复/指纹漂移的单元测试。
