@@ -7,6 +7,7 @@
 [![License](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](./LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
 [![Go checks](https://github.com/openstor/migrator/actions/workflows/go.yml/badge.svg)](https://github.com/openstor/migrator/actions/workflows/go.yml)
+[![Release](https://github.com/openstor/migrator/actions/workflows/release.yml/badge.svg)](https://github.com/openstor/migrator/actions/workflows/release.yml)
 
 English · [简体中文](./README_zh_CN.md)
 
@@ -103,9 +104,10 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
 
 The four-node loop-device real-source E2E was executed locally and passed (`check`,
 `convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,
-quota, object lock, mutation, and restart). The GitHub Actions E2E workflow and container
-image build have not been executed yet; legal/provenance release sign-off is also still
-required. See [Phase 6 status](./docs/status.md) and [provenance](./docs/provenance.md).
+quota, object lock, mutation, and restart). The GitHub Actions E2E workflow and the
+container/release image workflows have not been executed yet; legal/provenance release
+sign-off is also still required. See [Phase 6 status](./docs/status.md) and
+[provenance](./docs/provenance.md).
 
 - **Target contract pin:** the migrator module pins
   `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` (commit
@@ -119,6 +121,28 @@ required. See [Phase 6 status](./docs/status.md) and [provenance](./docs/provena
 
 The operator guide, supported-matrix summary, safety invariants, recovery workflow, and Kubernetes examples are published at https://openstor.dev/topics/migrator/.
 
+### Container image
+
+The repository publishes multi-architecture (`linux/amd64`, `linux/arm64`) images to
+`ghcr.io/openstor/migrator` and, when `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` repository
+secrets are configured, to `openstor/migrator` on Docker Hub.
+
+- `:canary` and `:sha-<short>` track builds from `main`.
+- Immutable `RELEASE.YYYY-MM-DDTHH-MM-SSZ` tags are built from release tags.
+- `:latest` is promoted separately only by digest after a release is published and
+  verified.
+
+Use a reviewed release tag rather than `:canary` for migration work:
+
+```sh
+docker run --rm ghcr.io/openstor/migrator:<reviewed-tag> --version
+```
+
+Mount the four offline source drive roots plus the state and backup directories, and
+provide secret values through environment variables. The release gates in
+[Phase 6 status](./docs/status.md) still apply before any production-use claim.
+
+### Build
 
 Build `migrator` and prepare four offline source drive roots:
 
@@ -150,6 +174,8 @@ Secret files must be regular non-symlink files with no group/other permissions (
 - `internal/transaction/` — backup, journal, staging, commit, recovery, and rollback.
 - `test/e2e/` — driver, pinned source manifest, and loop-device E2E runner.
 - `Dockerfile.test`, `.github/workflows/e2e.yml` — build-from-source real-source E2E.
+- `Dockerfile`, `Dockerfile.ci`, `.github/workflows/{docker,release,publish-release,promote-release,release-checks}.yml` — source and CI container images, immutable release staging, publication, and digest promotion.
+- `scripts/` — repository boundary checks and release/image verification helpers.
 - `docs/` — specification, status, and provenance ledger.
 - `LICENSE`, `NOTICE` — AGPL-3.0 license and provenance notices.
 
@@ -163,6 +189,9 @@ go test ./...
 go vet ./...
 make check
 ```
+
+`make check` includes the Go test/vet/boundary gates and the offline release/image
+tooling tests (`scripts/test_release_*.py`).
 
 Run `migrator --version` after `go build -o migrator .`.
 

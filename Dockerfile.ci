@@ -1,0 +1,37 @@
+# syntax=docker/dockerfile:1
+
+FROM registry.access.redhat.com/ubi8/ubi-minimal:8.10
+
+# Refresh this layer independently of the binary/version layers. CI supplies a
+# UTC date for canary builds and a unique run/attempt for every stable release.
+# For local builds, pass a new RUNTIME_REFRESH value to fetch current packages.
+ARG RUNTIME_REFRESH=local
+RUN microdnf update --nodocs && \
+    microdnf install ca-certificates --nodocs && \
+    microdnf clean all
+
+# Built by the release GitHub Actions: copies a pre-compiled binary for the
+# target architecture instead of compiling under QEMU. Expects the binaries to
+# live in ./dist/migrator-linux-<arch> (produced by the binaries job).
+ARG TARGETARCH
+ARG RELEASE
+ARG SOURCE_SHA=unknown
+ARG SOURCE_URL=https://github.com/openstor/migrator
+
+LABEL org.opencontainers.image.source="${SOURCE_URL}" \
+      org.opencontainers.image.title="OpenStor Migrator" \
+      org.opencontainers.image.version="${RELEASE}" \
+      org.opencontainers.image.revision="${SOURCE_SHA}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only" \
+      version="${RELEASE}" \
+      release="${RELEASE}" \
+      summary="MinIO to OpenStor OSXL 1.0 migration tool" \
+      description="OpenStor Migrator converts supported offline MinIO deployments to OpenStor OSXL 1.0."
+
+COPY LICENSE /licenses/LICENSE
+COPY NOTICE /licenses/NOTICE
+COPY dist/migrator-linux-${TARGETARCH} /usr/bin/migrator
+
+RUN chmod +x /usr/bin/migrator
+
+ENTRYPOINT ["/usr/bin/migrator"]

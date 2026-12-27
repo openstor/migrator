@@ -13,6 +13,13 @@ generated material is present in this repository. Source reference commit:
 | `internal/convert/keymap.go`, `notification.go`, `lifecycle.go`, `sourceformats.go`, `kms.go`, `serverconfig.go` | MinIO format and configuration definitions at the pinned commit | Independent strict converters for metadata keys, Webhook ARNs, lifecycle/notification XML, IAM/format/config system documents, quota normalization, and source KMS/root-credential decryption. |
 | `internal/convert/object.go`, `convert.go`, `types.go`, `keymap.go` | OpenStor public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages | Conversion orchestration; target OSXL and system documents are encoded only through the public Apache-2.0 target packages, and modern checksum/upload-identity/logical-parts/event-hold metadata is validated with the public target codecs without importing OpenStor internal packages. |
 
+Container and release infrastructure (`Dockerfile`, `Dockerfile.ci`,
+`.github/workflows/{docker,release,publish-release,promote-release,release-checks}.yml`,
+and the release/image helpers in `scripts/`) is authored for this repository under
+AGPL-3.0-only. It follows the OpenStor project registry, immutable-tag,
+digest-promotion, and runtime-refresh conventions without importing or copying
+OpenStor server implementation code.
+
 Third-party Go modules are pinned in `go.mod`/`go.sum`; their own licenses apply.
 The production/root `github.com/openstor/migrator` module does not depend on
 MinIO modules. The nested test-only driver module under `test/e2e/driver` is

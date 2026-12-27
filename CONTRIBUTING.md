@@ -14,4 +14,4 @@ Before opening a change:
 4. Preserve the AGPL-3.0 license boundary and provenance. Do not add minio-org dependencies, copy OpenStor `internal/` schemas, or mix migrator code into Apache-2.0 OpenStor repositories.
 5. Update documentation and provenance notices with the implementation.
 
-Report security issues privately through [SECURITY.md](SECURITY.md). Do not push tags, publish releases, or make release claims without explicit maintainer approval.
+Report security issues privately through [SECURITY.md](SECURITY.md). Do not push tags, publish releases or container images, or make release claims without explicit maintainer approval.

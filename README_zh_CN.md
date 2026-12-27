@@ -7,6 +7,7 @@
 [![许可证](https://img.shields.io/badge/License-AGPL%203.0-blue.svg)](./LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.27.5-00ADD8.svg?logo=go&logoColor=white)](./go.mod)
 [![Go 检查](https://github.com/openstor/migrator/actions/workflows/go.yml/badge.svg)](https://github.com/openstor/migrator/actions/workflows/go.yml)
+[![发布](https://github.com/openstor/migrator/actions/workflows/release.yml/badge.svg)](https://github.com/openstor/migrator/actions/workflows/release.yml)
 
 [English](./README.md) · 简体中文
 
@@ -53,13 +54,31 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 - 事务 CLI：`check`、`convert`、`verify`、`recover`、`rollback`，包含源数据保留备份、持久日志、分阶段提交、指纹重校验，以及在进入提交意图（commit intent）后拒绝回滚。
 - `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`，固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`。
 
-四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。GitHub Actions E2E 工作流与容器镜像构建尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
+四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。GitHub Actions E2E 工作流与容器/发布镜像工作流尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
 
 - **目标契约固定版本：**根模块固定 `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6`（提交 `d435b92230d6`），用于上述四个公开包。该目标提交当前尚未公开发布，可能无法从公开 Go 模块代理解析；在发布之前，解析或构建时需要访问固定版本的 OpenStor 源码/工作区缓存。使用前请先确认代理可用性。
 
 ## 用法
 
 运维指南、受支持矩阵摘要、安全不变量、恢复流程与 Kubernetes 示例发布在 https://openstor.dev/topics/zh-cn-migrator/。
+
+### 容器镜像
+
+本仓库发布多架构（`linux/amd64`、`linux/arm64`）镜像到 `ghcr.io/openstor/migrator`，并在配置 `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` 仓库密钥时同时发布到 Docker Hub 的 `openstor/migrator`。
+
+- `:canary` 与 `:sha-<short>` 跟踪 `main` 构建。
+- 不可变的 `RELEASE.YYYY-MM-DDTHH-MM-SSZ` 标签由发布标签构建。
+- `:latest` 仅在发布并验证后通过摘要单独提升。
+
+迁移工作请使用经过审核的发布标签，而不是 `:canary`：
+
+```sh
+docker run --rm ghcr.io/openstor/migrator:<reviewed-tag> --version
+```
+
+挂载四个离线的源硬盘根目录以及状态与备份目录，并通过环境变量提供密钥值。在作出任何生产使用声明前，仍须满足 [Phase 6 状态](./docs/zh_CN/status.md) 中的发布门槛。
+
+### 构建
 
 构建 `migrator` 并准备四个离线的源硬盘根目录：
 
@@ -87,6 +106,8 @@ go build -o migrator .
 - `internal/transaction/` — 备份、日志、暂存、提交、恢复与回滚。
 - `test/e2e/` — 测试驱动、固定源清单与 Loop Device 端到端测试编排。
 - `Dockerfile.test`、`.github/workflows/e2e.yml` — 从源码构建的真实源端到端测试。
+- `Dockerfile`、`Dockerfile.ci`、`.github/workflows/{docker,release,publish-release,promote-release,release-checks}.yml` — 源码/CI 容器镜像、不可变发布暂存、发布与摘要提升。
+- `scripts/` — 仓库边界检查与发布/镜像验证辅助脚本。
 - `docs/` — 规范、状态与来源账本。
 - `LICENSE`、`NOTICE` — AGPL-3.0 许可证与来源声明。
 
@@ -100,6 +121,8 @@ go test ./...
 go vet ./...
 make check
 ```
+
+`make check` 包含 Go 测试/vet/边界检查以及离线发布/镜像工具测试（`scripts/test_release_*.py`）。
 
 执行 `go build -o migrator .` 后运行 `migrator --version`。
 

@@ -22,4 +22,4 @@ The initial supported matrix has local loop-device E2E evidence, but no released
 
 ## Supported versions
 
-No released version is supported yet. Security fixes will land on `main` before any tagged release. Do not treat a development checkout as a stable release.
+No released version is supported yet. Security fixes will land on `main` before any tagged release. Canary container images track `main` and are not stable releases. Do not treat a development checkout or canary image as a stable release.

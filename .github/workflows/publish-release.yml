@@ -1,0 +1,95 @@
+name: Publish verified release
+
+# Publish an existing verified stable draft without rebuilding or updating aliases.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing verified stable draft RELEASE tag'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: read
+concurrency:
+  group: migrator-stable-promotion
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Validate draft state, source and manifest
+        run: |
+          set -euo pipefail
+          if { [ -n "$DOCKERHUB_USERNAME" ] && [ -z "$DOCKERHUB_TOKEN" ]; } || \
+             { [ -z "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; }; then
+            echo '::error::Set both DOCKERHUB_USERNAME and DOCKERHUB_TOKEN, or neither.'
+            exit 1
+          fi
+          python3 scripts/release-promotion.py "$RELEASE_TAG" --validate-tag
+          git fetch --no-tags origin "refs/tags/$RELEASE_TAG"
+          source_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          git merge-base --is-ancestor "$source_sha" origin/main
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[]' \
+            | jq -s --arg tag "$RELEASE_TAG" '[.[] | select(.tag_name == $tag)]' > "$RUNNER_TEMP/release-state.json"
+          jq -e 'length == 1 and .[0].draft == true and .[0].prerelease == false' "$RUNNER_TEMP/release-state.json" >/dev/null || {
+            echo '::error::Expected one non-prerelease draft release to publish.'
+            exit 1
+          }
+          assets="$RUNNER_TEMP/release-assets"
+          mkdir -p "$assets"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets"
+          (cd "$assets" && sha256sum -c "migrator-${RELEASE_TAG}-checksums.txt")
+          python3 scripts/release-promotion.py "$RELEASE_TAG" \
+            --validate-manifest --manifest "$assets/release-manifest.json" \
+            --source-sha "$source_sha" --repository "$GITHUB_REPOSITORY" \
+            --dockerhub-user "$DOCKERHUB_USERNAME"
+          if jq -e '.images | length == 2' "$assets/release-manifest.json" >/dev/null; then
+            test -n "$DOCKERHUB_USERNAME" && test -n "$DOCKERHUB_TOKEN" || {
+              echo '::error::Docker Hub credentials are required for this release.'
+              exit 1
+            }
+          fi
+          echo "source_sha=$source_sha" >> "$GITHUB_OUTPUT"
+        id: validate
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Login to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Login to Docker Hub
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+      - name: Verify immutable image tags and publish the unchanged draft
+        run: |
+          set -euo pipefail
+          jq -r '.images[] | [.repository, .digest] | @tsv' \
+            "$RUNNER_TEMP/release-assets/release-manifest.json" > "$RUNNER_TEMP/release-images.tsv"
+          while IFS=$'\t' read -r repository digest; do
+            actual="$(docker buildx imagetools inspect "$repository:$RELEASE_TAG" --format '{{json .Manifest}}' | jq -r .digest)"
+            test "$actual" = "$digest" || {
+              echo "::error::Immutable image tag differs from the recorded digest: $repository"
+              exit 1
+            }
+          done < "$RUNNER_TEMP/release-images.tsv"
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Published verified release $RELEASE_TAG without changing latest." >> "$GITHUB_STEP_SUMMARY"

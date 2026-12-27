@@ -1,0 +1,30 @@
+name: Release checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-tooling:
+    name: Release tooling and image workflow checks
+    runs-on: ubuntu-latest
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test release validation without network or credentials
+        run: python3 -m unittest discover -s scripts -p 'test_release_*.py' -v
+      - name: Check release helper shell syntax
+        run: |
+          bash -n scripts/check-new-image-tags.sh
+          bash -n scripts/verify-release-image.sh
