@@ -1,19 +1,37 @@
-# OpenStor Migrator release notes
+# OpenStor Migrator v1.0.0
+
+This is the first stable OpenStor Migrator release. It provides the standalone
+offline migration tool for converting supported MinIO Erasure XL deployments
+to OpenStor OSXL 1.0.
+
+## Highlights
+
+- Transactional CLI commands: `check`, `convert`, `verify`, `recover`, and
+  `rollback`, with source-preserving backup, durable journal, staging, and
+  fingerprint revalidation.
+- Strict XL2 1.3 parsing, bitrot verification, OSXL 1.0 conversion, and
+  fail-closed handling of unsupported, malformed, conflicting, or unknown
+  metadata.
+- Conversion of buckets, objects, versioning, delete markers, Object Lock and
+  event-hold state, IAM, service accounts, configuration, notifications, and
+  quotas while preserving source data.
+- Modern checksum metadata, multipart part checksums, completed upload identity,
+  logical-parts markers, and object-lock event-hold state are validated before
+  conversion and emitted only when the full state is consistent with the
+  converted target layout.
+- Four launch targets: `linux/amd64`, `linux/arm64`, `darwin/arm64`, and
+  `windows/amd64`, plus fixed-version Linux amd64/arm64 container images.
+
+## Compatibility and verification
 
 OpenStor Migrator releases use immutable UTC timestamp tags
-(`RELEASE.YYYY-MM-DDTHH-MM-SSZ`). A release publishes platform binaries,
-checksums, a release manifest, and fixed-version multi-architecture OCI images
-for Linux amd64 and arm64.
+(`RELEASE.YYYY-MM-DDTHH-MM-SSZ`). The migrator is licensed under AGPL-3.0-only
+and preserves the provenance and license materials in the repository. See
+`docs/status.md` for the executed evidence and any outstanding verification
+gates for the pinned OpenStor target packages.
 
-## Current release line
+## Publication
 
-- Standalone GNU AGPL-3.0 migration tool converting supported offline MinIO
-  Erasure XL deployments to OpenStor OSXL 1.0.
-- Supported source matrix, conversion behavior, rejection rules, and
-  transaction semantics follow the Phase 6 specification and status in `docs/`.
-- Container images are published as `ghcr.io/openstor/migrator` and, when
-  configured, `openstor/migrator` on Docker Hub. Canary builds use `:canary`
-  and `:sha-<short>`; release images use immutable `RELEASE.*` tags, and
-  `latest` is promoted separately by digest after publication.
-- Legal/provenance sign-off and the outstanding verification gates in
-  `docs/status.md` remain required before any production-use claim.
+Binaries, checksums, the release manifest, and fixed-version images are built
+and verified before a stable draft is published. Production release aliases are
+promoted separately only after immutable image digests are verified.
