@@ -129,6 +129,7 @@ secrets are configured, to `openstor/migrator` on Docker Hub.
 
 - `:canary` and `:sha-<short>` track builds from `main`.
 - Immutable `RELEASE.YYYY-MM-DDTHH-MM-SSZ` tags are built from release tags.
+- Release titles and release-note version references use the exact immutable tag; do not use SemVer or product version labels.
 - `:latest` is promoted separately only by digest after a release is published and
   verified.
 

@@ -1,8 +1,8 @@
-# OpenStor Migrator v1.0.0
+# RELEASE.2026-12-28T08-34-26Z
 
-This is the first stable OpenStor Migrator release. It provides the standalone
-offline migration tool for converting supported MinIO Erasure XL deployments
-to OpenStor OSXL 1.0.
+This is the OpenStor Migrator release RELEASE.2026-12-28T08-34-26Z. It provides
+the standalone offline migration tool for converting supported MinIO Erasure XL
+deployments to OpenStor OSXL 1.0.
 
 ## Highlights
 

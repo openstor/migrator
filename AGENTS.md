@@ -38,6 +38,7 @@ User-facing documentation (operator guides, supported matrix summaries, and Kube
 - Preserve Apache-2.0 notices for imported public OpenStor packages such as `pkg/osxl`.
 - Never move migrator code, fixtures, generated derivatives, or binaries into an Apache-2.0 OpenStor repository without a new provenance and legal review.
 - Legal review is required before claiming license compatibility or shipping a public distribution.
+- Release identity uses immutable UTC timestamp tags (`RELEASE.YYYY-MM-DDTHH-MM-SSZ`) for tags, GitHub release titles, and release-note version references. The GitHub release title is exactly the tag. Do not use SemVer or product version labels for migrator releases; generate the tag at release time instead of asking for a version number.
 
 ## 5. Code structure
 
