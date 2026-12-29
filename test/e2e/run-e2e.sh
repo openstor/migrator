@@ -182,7 +182,7 @@ start_minio_node() {
   MINIO_KMS_SECRET_KEY="$MASTER_KEY_ID:$MASTER_KEY_B64" \
   MINIO_UPDATE=off \
     minio server --certs-dir "$CERT_DIR" \
-      --address "$CERT_HOST:$port" --admin-address "$CERT_HOST:$console" \
+      --address "$CERT_HOST:$port" --console-address "$CERT_HOST:$console" \
       "https://$CERT_HOST:9001$MOUNT_ROOT/disk1" \
       "https://$CERT_HOST:9002$MOUNT_ROOT/disk2" \
       "https://$CERT_HOST:9003$MOUNT_ROOT/disk3" \
