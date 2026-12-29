@@ -34,11 +34,11 @@ class PromotionTests(unittest.TestCase):
             "images": [{"repository": GHCR, "digest": DIGEST}],
         }
 
-    def plan(self, releases=None, **kwargs):
+    def plan(self, releases=None):
         return promotion.promotion_plan(
             TAG, self.manifest,
             releases if releases is not None else [[published(TAG)]],
-            SHA, "openstor/migrator", **kwargs,
+            SHA, "openstor/migrator",
         )
 
     def test_newest_release_promotes(self):
@@ -80,24 +80,22 @@ class PromotionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.plan()
 
-    def test_dockerhub_requires_configured_identity(self):
-        self.manifest["images"].append({"repository": "openstor/migrator", "digest": DIGEST})
-        with self.assertRaises(ValueError):
+    def test_multiple_or_dockerhub_images_are_rejected(self):
+        self.manifest["images"].append(dict(self.manifest["images"][0]))
+        with self.assertRaisesRegex(ValueError, "exactly one GHCR image"):
             self.plan()
-        self.assertTrue(self.plan(dockerhub_user="openstor")["has_dockerhub"])
+        self.manifest["images"] = [{"repository": "openstor/migrator", "digest": DIGEST}]
+        with self.assertRaisesRegex(ValueError, "unexpected"):
+            self.plan()
 
-    def test_build_manifest_records_selected_registries(self):
-        manifest = promotion.build_manifest(
-            TAG, SHA, "openstor/migrator", DIGEST, "true", "openstor"
-        )
+    def test_build_manifest_records_ghcr_identity(self):
+        manifest = promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST)
         self.assertEqual(
             [item["repository"] for item in manifest["images"]],
-            [GHCR, "openstor/migrator"],
+            [GHCR],
         )
         with self.assertRaises(ValueError):
-            promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST, "true", "")
-        with self.assertRaises(ValueError):
-            promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST, "missing", "")
+            promotion.build_manifest(TAG, SHA, "openstor/migrator", "")
 
     def test_validate_manifest_accepts_recorded_identity(self):
         self.assertEqual(
@@ -137,12 +135,6 @@ class ImageTagGuardTests(unittest.TestCase):
         result, captured = self.probe(reference)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(captured, reference)
-
-    def test_dockerhub_short_reference_is_normalized(self):
-        reference = "openstor/migrator:" + TAG
-        result, captured = self.probe(reference, "docker.io/" + reference)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(captured, "docker.io/" + reference)
 
     def test_existing_tag_is_rejected(self):
         reference = GHCR + ":" + TAG

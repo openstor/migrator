@@ -64,7 +64,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 
 ### 容器镜像
 
-本仓库发布多架构（`linux/amd64`、`linux/arm64`）镜像到 `ghcr.io/openstor/migrator`，并在配置 `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` 仓库密钥时同时发布到 Docker Hub 的 `openstor/migrator`。
+本仓库仅将多架构（`linux/amd64`、`linux/arm64`）镜像发布到 `ghcr.io/openstor/migrator`。
 
 - `:canary` 与 `:sha-<short>` 跟踪 `main` 构建。
 - 不可变的 `RELEASE.YYYY-MM-DDTHH-MM-SSZ` 标签由发布标签构建。

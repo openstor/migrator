@@ -124,8 +124,7 @@ The operator guide, supported-matrix summary, safety invariants, recovery workfl
 ### Container image
 
 The repository publishes multi-architecture (`linux/amd64`, `linux/arm64`) images to
-`ghcr.io/openstor/migrator` and, when `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` repository
-secrets are configured, to `openstor/migrator` on Docker Hub.
+`ghcr.io/openstor/migrator` (the only published container registry).
 
 - `:canary` and `:sha-<short>` track builds from `main`.
 - Immutable `RELEASE.YYYY-MM-DDTHH-MM-SSZ` tags are built from release tags.
