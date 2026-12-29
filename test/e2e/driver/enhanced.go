@@ -17,9 +17,9 @@ import (
 
 	minioadmin "github.com/minio/madmin-go/v3"
 	openstor "github.com/openstor/openstor-sdk/v8"
+	omadmin "github.com/openstor/openstor-sdk/v8/pkg/admin"
 	"github.com/openstor/openstor-sdk/v8/pkg/credentials"
 	"github.com/openstor/openstor-sdk/v8/pkg/notification"
-	omadmin "github.com/openstor/openstor/pkg/madmin"
 )
 
 const (
