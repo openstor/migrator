@@ -50,6 +50,7 @@ def build_release(tag, output, source=ROOT):
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError("output must be a new or empty directory")
     sha = clean_source(source)
+    libraries = preflight.library_pins(source)
     env = dict(os.environ, CGO_ENABLED="0", GO111MODULE="on", GOTOOLCHAIN="local")
     for key in ("GOOS", "GOARCH"):
         env.pop(key, None)
@@ -71,7 +72,8 @@ def build_release(tag, output, source=ROOT):
         raise ValueError("source commit changed while building")
     # Placeholder deliberately fails promotion validation until the image job
     # records the actual digest.
-    manifest = {"schema_version": 1, "tag": tag, "source_sha": sha, "images": []}
+    manifest = {"schema_version": 1, "tag": tag, "source_sha": sha,
+                "tested_dependencies": libraries, "images": []}
     (output / "release-manifest.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )

@@ -116,6 +116,11 @@ sign-off is also still required. See [Phase 6 status](./docs/status.md) and
   unpublished and may not be resolvable from public Go module proxies; resolving or
   building against it requires access to the pinned OpenStor source/workspace cache
   until it is published. Verify public proxy availability before use.
+- **Internal library pins:** `github.com/openstor/openstor-sdk/v8` and
+  `github.com/openstor/openstor-kits` are internal libraries without independent
+  release tags or artifacts. The root module pins both and release manifests/evidence
+  record the tested SDK and kits commits; update pins with `go get <module>@<commit-sha>`
+  and verify `go.mod`/`go.sum` with `GOWORK=off` and a fresh empty `GOMODCACHE`.
 
 ## Usage
 

@@ -19,6 +19,14 @@ NEWER = "RELEASE.2026-12-28T22-00-00Z"
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
 GHCR = "ghcr.io/openstor/migrator"
+TESTED = {
+    "sdk": {"module": "github.com/openstor/openstor-sdk/v8",
+            "version": "v8.0.2-0.20261227005821-16355978ebdf",
+            "commit": "16355978ebdf6dc246b4b45ba6206b07b2634b2d"},
+    "kits": {"module": "github.com/openstor/openstor-kits",
+             "version": "v1.0.0",
+             "commit": "7ea2b7e3d320b0caaed9daa60c69ad4b38cf967f"},
+}
 
 
 def published(tag, **kwargs):
@@ -31,6 +39,7 @@ class PromotionTests(unittest.TestCase):
             "schema_version": 1,
             "tag": TAG,
             "source_sha": SHA,
+            "tested_dependencies": TESTED,
             "images": [{"repository": GHCR, "digest": DIGEST}],
         }
 
@@ -88,14 +97,28 @@ class PromotionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected"):
             self.plan()
 
-    def test_build_manifest_records_ghcr_identity(self):
-        manifest = promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST)
+    def test_build_manifest_records_ghcr_identity_and_tested_commits(self):
+        manifest = promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST,
+                                            tested_dependencies=TESTED)
         self.assertEqual(
             [item["repository"] for item in manifest["images"]],
             [GHCR],
         )
+        self.assertEqual(manifest["tested_dependencies"], TESTED)
         with self.assertRaises(ValueError):
-            promotion.build_manifest(TAG, SHA, "openstor/migrator", "")
+            promotion.build_manifest(TAG, SHA, "openstor/migrator", "",
+                                     tested_dependencies=TESTED)
+        with self.assertRaises(ValueError):
+            promotion.build_manifest(TAG, SHA, "openstor/migrator", DIGEST)
+
+    def test_tested_library_commits_are_required(self):
+        for value in (None, {}, {"sdk": TESTED["sdk"]},
+                      {"sdk": dict(TESTED["sdk"], commit="short"), "kits": TESTED["kits"]}):
+            with self.subTest(value=value):
+                manifest = copy.deepcopy(self.manifest)
+                manifest["tested_dependencies"] = value
+                with self.assertRaises(ValueError):
+                    promotion.validate_manifest(TAG, manifest, SHA, "openstor/migrator")
 
     def test_validate_manifest_accepts_recorded_identity(self):
         self.assertEqual(
