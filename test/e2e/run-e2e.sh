@@ -204,11 +204,14 @@ start_minio_cluster() {
 start_openstor_node() {
   local n=$1
   local port=$((9000 + n))
+  local console=$((9100 + n))
   OPENSTOR_ROOT_USER="$ROOT_USER" \
   OPENSTOR_ROOT_PASSWORD="$ROOT_PASSWORD" \
   OPENSTOR_KMS_MASTER_KEY="$MASTER_KEY_ID:$MASTER_KEY_HEX" \
     openstor server --quiet --certs-dir "$CERT_DIR" \
       --address "$CERT_HOST:$port" \
+      --console-address "$CERT_HOST:$console" \
+      --console-certs-dir "$CERT_DIR" \
       "https://$CERT_HOST:9001$MOUNT_ROOT/disk1" \
       "https://$CERT_HOST:9002$MOUNT_ROOT/disk2" \
       "https://$CERT_HOST:9003$MOUNT_ROOT/disk3" \
@@ -325,10 +328,15 @@ assert_no_minio_root() {
 run_driver() {
   local kind=$1
   shift
+  local admin_endpoint=""
+  if [ "$kind" = "openstor" ]; then
+    admin_endpoint="$CERT_HOST:9101"
+  fi
   E2E_CACERT="$CERT_DIR/public.crt" \
   E2E_ROOT_USER="$ROOT_USER" \
   E2E_ROOT_PASSWORD="$ROOT_PASSWORD" \
   E2E_ADMIN_KIND="$kind" \
+  E2E_ADMIN_ENDPOINT="$admin_endpoint" \
   E2E_PARTITION="$kind" \
   E2E_WEBHOOK_URL="http://$WEBHOOK_ADDR/hook" \
     driver "$@"
@@ -403,10 +411,10 @@ main() {
   wait_cluster_ready openstor
   run_driver openstor wait "https://$CERT_HOST:9001"
   E2E_CACERT="$CERT_DIR/public.crt" E2E_ROOT_USER="$ROOT_USER" E2E_ROOT_PASSWORD="$ROOT_PASSWORD" \
-    E2E_ADMIN_KIND=openstor E2E_PARTITION=openstor E2E_WEBHOOK_URL="http://$WEBHOOK_ADDR/hook" \
+    E2E_ADMIN_KIND=openstor E2E_ADMIN_ENDPOINT="$CERT_HOST:9101" E2E_PARTITION=openstor E2E_WEBHOOK_URL="http://$WEBHOOK_ADDR/hook" \
     driver info "https://$CERT_HOST:9001" > "$REPORT_DIR/target-cluster-info.txt"
   E2E_CACERT="$CERT_DIR/public.crt" E2E_ROOT_USER="$ROOT_USER" E2E_ROOT_PASSWORD="$ROOT_PASSWORD" \
-    E2E_ADMIN_KIND=openstor E2E_PARTITION=openstor E2E_HEALTH_CHECK=1 \
+    E2E_ADMIN_KIND=openstor E2E_ADMIN_ENDPOINT="$CERT_HOST:9101" E2E_PARTITION=openstor E2E_HEALTH_CHECK=1 \
     E2E_WEBHOOK_URL="http://$WEBHOOK_ADDR/hook" \
     driver verify "https://$CERT_HOST:9001" > "$REPORT_DIR/target-driver-verify.log"
 
@@ -431,7 +439,7 @@ main() {
   wait_cluster_ready openstor
   run_driver openstor wait "https://$CERT_HOST:9001"
   E2E_CACERT="$CERT_DIR/public.crt" E2E_ROOT_USER="$ROOT_USER" E2E_ROOT_PASSWORD="$ROOT_PASSWORD" \
-    E2E_ADMIN_KIND=openstor E2E_PARTITION=openstor E2E_HEALTH_CHECK=1 \
+    E2E_ADMIN_KIND=openstor E2E_ADMIN_ENDPOINT="$CERT_HOST:9101" E2E_PARTITION=openstor E2E_HEALTH_CHECK=1 \
     E2E_WEBHOOK_URL="http://$WEBHOOK_ADDR/hook" \
     driver verify "https://$CERT_HOST:9001" > "$REPORT_DIR/target-restart-verify.log"
   stop_pids openstor-
@@ -439,7 +447,7 @@ main() {
   cat > "$REPORT_DIR/summary.txt" <<SUMMARY
 result=passed
 source_commit=7aac2a2c5b7c882e68c1ce017d8256be2feea27f
-target_commit=5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c
+target_commit=8653d37ae007db17b37779b2c34ffd51d1a6096b
 topology=4-node-4-loop-device
 checks=check,convert,verify,target-readback,notification,iam,quota,object-lock,mutation,restart
 SUMMARY

@@ -81,6 +81,14 @@ func clientOptions(secure bool, user, password string) (*openstor.Options, error
 	return opts, nil
 }
 
+func adminHost(fallback string) string {
+	host := os.Getenv("E2E_ADMIN_ENDPOINT")
+	if host == "" {
+		host = fallback
+	}
+	return strings.TrimRight(strings.TrimPrefix(strings.TrimPrefix(host, "http://"), "https://"), "/")
+}
+
 func newS3Client(host string, secure bool, user, password string) (*openstor.Client, error) {
 	opts, err := clientOptions(secure, user, password)
 	if err != nil {
@@ -522,7 +530,7 @@ func verifyEnhanced(ctx context.Context, c *openstor.Client, host string, secure
 			return fmt.Errorf("minio quota: %+v err=%v", quota, err)
 		}
 	case "openstor":
-		adm, err := newOpenStorAdmin(host, secure, rootUser, rootPassword)
+		adm, err := newOpenStorAdmin(adminHost(host), secure, rootUser, rootPassword)
 		if err != nil {
 			return err
 		}
@@ -547,9 +555,9 @@ func verifyEnhanced(ctx context.Context, c *openstor.Client, host string, secure
 			return fmt.Errorf("unique online disks = %d, want 4", online)
 		}
 		if os.Getenv("E2E_HEALTH_CHECK") == "1" {
-			base := "http://" + host
+			base := "http://" + adminHost(host)
 			if secure {
-				base = "https://" + host
+				base = "https://" + adminHost(host)
 			}
 			tr, err := tlsTransport()
 			if err != nil {
@@ -639,7 +647,7 @@ func waitClusterDisks(ctx context.Context, host string, secure bool, rootUser, r
 		}
 		return nil
 	case "openstor":
-		adm, err := newOpenStorAdmin(host, secure, rootUser, rootPassword)
+		adm, err := newOpenStorAdmin(adminHost(host), secure, rootUser, rootPassword)
 		if err != nil {
 			return err
 		}
@@ -680,7 +688,7 @@ func printClusterInfo(ctx context.Context, host string, secure bool, rootUser, r
 			}
 		}
 	case "openstor":
-		adm, err := newOpenStorAdmin(host, secure, rootUser, rootPassword)
+		adm, err := newOpenStorAdmin(adminHost(host), secure, rootUser, rootPassword)
 		if err != nil {
 			return err
 		}

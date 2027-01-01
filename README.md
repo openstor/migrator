@@ -100,22 +100,21 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
   post-commit-intent rollback refusal.
 - `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml`
   against pinned MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor
-  `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c`.
+  `8653d37ae007db17b37779b2c34ffd51d1a6096b` (management listener enabled via `--console-address` and
+  `E2E_ADMIN_ENDPOINT`).
 
 The four-node loop-device real-source E2E was executed locally and passed (`check`,
 `convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,
-quota, object lock, mutation, and restart). The GitHub Actions E2E workflow and the
-container/release image workflows have not been executed yet; legal/provenance release
+quota, object lock, mutation, and restart). GitHub Actions E2E execution on this refreshed target commit is recorded below once CI completes; container/release image workflows have not been executed yet; legal/provenance release
 sign-off is also still required. See [Phase 6 status](./docs/status.md) and
 [provenance](./docs/provenance.md).
 
 - **Target contract pin:** the migrator module pins
-  `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` (commit
-  `d435b92230d6`) for the public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
-  `pkg/bucket/object/lock` validation packages. That target commit is currently
-  unpublished and may not be resolvable from public Go module proxies; resolving or
-  building against it requires access to the pinned OpenStor source/workspace cache
-  until it is published. Verify public proxy availability before use.
+  `github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007` (commit
+  `8653d37ae007`) for the public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
+  `pkg/bucket/object/lock` validation packages. This pin was generated with `go get`
+  against `https://proxy.golang.org` using a fresh empty module cache and its module
+  checksums verified in `go.sum`.
 - **Internal library pins:** `github.com/openstor/openstor-sdk/v8` and
   `github.com/openstor/openstor-kits` are internal libraries without independent
   release tags or artifacts. The root module pins both and release manifests/evidence

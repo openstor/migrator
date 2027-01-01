@@ -87,8 +87,9 @@ and topology. Floating `main` is never accepted without an exact commit pin.
 | Erasure geometry | Valid geometry accepted by both source and `pkg/osxl`; mandatory E2E fixture uses the pinned MinIO default (`2` data + `2` parity on four drives) |
 | Data layout | Standard `bucket/object/xl.meta` plus `bucket/object/<dataDir>/part.N` data directories, and inline data in `xl.meta` |
 | Source availability | Cleanly stopped, offline, read-only-consistent; all four drives present |
-| Initial target OpenStor commit | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (historical E2E pin in `test/e2e/sources.json`; built from source, no release binary) |
-| Current target module pin | `github.com/openstor/openstor v0.0.0-20261227040235-d435b92230d6` (commit `d435b92230d6`) in `go.mod`, providing the public Apache-2.0 `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages; `migration.TargetFormatVersion` remains `1`. This target commit is currently unpublished and may not be resolvable from public Go module proxies; resolving or building against it requires access to the pinned OpenStor source/workspace cache until it is published |
+| Initial target OpenStor commit (historical reference) | `5de4f9c738e9aeebd5cf670776e6bcaf2d8a855c` (initial historical run only; superseded by current E2E pin below) |
+| Current E2E target OpenStor commit | `8653d37ae007db17b37779b2c34ffd51d1a6096b` (pinned in `Dockerfile.test`, `test/e2e/sources.json`, `run-e2e.sh` and `.github/workflows/e2e.yml`; built from source, no release binary) |
+| Current target module pin | `github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007` (commit `8653d37ae007`) in `go.mod`, providing the public Apache-2.0 `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and `pkg/bucket/object/lock` packages; `migration.TargetFormatVersion` remains `1`. Refreshed with `go get` via `https://proxy.golang.org` using a fresh empty module cache (`go.sum` verified) |
 | Target migrator | Built from the migrator commit under test with the public target packages pinned by the module graph |
 
 A source deployment that does not match every row is rejected with an explicit
@@ -221,9 +222,9 @@ The target contract has two public, target-owned parts in
    `openstor/migrator` pins this package through `go.mod` and records
    `TargetFormatVersion` and the pinned OpenStor commit in every migration
    manifest. A target contract mismatch is a blocking preflight error. The
-   pinned target commit `d435b92230d6` is currently unpublished and may not be
-   resolvable from public Go module proxies; resolving it requires access to the
-   pinned source/workspace cache until publication.
+   current target module pin is `8653d37ae007` (`v0.0.0-20270101021057-8653d37ae007`), refreshed via `go get`
+   against `https://proxy.golang.org` with a fresh module cache and verified in
+   `go.sum`.
 
    To validate the versioned object metadata codecs without duplicating target
    schemas or importing OpenStor internal packages, the migrator also imports
@@ -739,8 +740,11 @@ The E2E entrypoint performs:
    OSXL metadata valid.
 5. **OpenStor readback.** Start four OpenStor processes on the same four loop
    mounts and same endpoint list/ports (MinIO stopped), with matching
-   `OPENSTOR_ROOT_USER`/`OPENSTOR_ROOT_PASSWORD` and local master key. Wait
-   for `/openstor/health/ready` and S3 readiness; run `migrator verify` or
+   `OPENSTOR_ROOT_USER`/`OPENSTOR_ROOT_PASSWORD` and local master key. Each
+   OpenStor process starts the native management listener with
+   `--console-address` and `--console-certs-dir` on a port separate from S3;
+   Admin calls and management health checks use that listener. Wait for
+   `/openstor/health/ready` and S3 readiness; run `migrator verify` or
    offline checks as applicable. Use the test driver against OpenStor to
    verify every baseline object/version/content/metadata/tag/bucket config,
    SSE-C/local SSE-S3 readback, notification/target state, and before/after
