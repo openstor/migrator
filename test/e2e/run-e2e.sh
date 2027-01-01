@@ -90,10 +90,14 @@ fail() { printf '[e2e] ERROR: %s\n' "$*" >&2; exit 1; }
 wait_http() {
   local url=$1
   local attempts=${2:-90}
+  local pid_file=${3:-}
   local i=0
   while [ "$i" -lt "$attempts" ]; do
     if curl -fsS --cacert "$CERT_DIR/public.crt" "$url" >/dev/null 2>&1; then
       return 0
+    fi
+    if [ -n "$pid_file" ] && [ -f "$pid_file" ] && ! kill -0 "$(cat "$pid_file" 2>/dev/null)" 2>/dev/null; then
+      return 2
     fi
     i=$((i + 1))
     sleep 1
@@ -238,7 +242,15 @@ wait_node_ready() {
   if [ "$cluster" = "minio" ]; then
     path="/minio/health/ready"
   fi
-  wait_http "https://$CERT_HOST:$port$path" 90 || fail "$cluster node $n did not become ready"
+  local pid_file="$PID_DIR/$cluster-$n.pid"
+  local rc=0
+  wait_http "https://$CERT_HOST:$port$path" 90 "$pid_file" || rc=$?
+  if [ "$rc" -eq 2 ]; then
+    fail "$cluster node $n process exited before becoming ready (see $LOG_DIR/$cluster-node$n.log)"
+  fi
+  if [ "$rc" -ne 0 ]; then
+    fail "$cluster node $n did not become ready"
+  fi
 }
 
 wait_cluster_ready() {
@@ -447,7 +459,7 @@ main() {
   cat > "$REPORT_DIR/summary.txt" <<SUMMARY
 result=passed
 source_commit=7aac2a2c5b7c882e68c1ce017d8256be2feea27f
-target_commit=8653d37ae007db17b37779b2c34ffd51d1a6096b
+target_commit=af5fee1bfe6a4005809823a7ca8cc225a610ba8f
 topology=4-node-4-loop-device
 checks=check,convert,verify,target-readback,notification,iam,quota,object-lock,mutation,restart
 SUMMARY

@@ -55,7 +55,7 @@ jobs:
       - name: Build pinned test image
         env:
           MINIO_REF: ${{ inputs.minio_ref || '7aac2a2c5b7c882e68c1ce017d8256be2feea27f' }}
-          OPENSTOR_REF: ${{ inputs.openstor_ref || '8653d37ae007db17b37779b2c34ffd51d1a6096b' }}
+          OPENSTOR_REF: ${{ inputs.openstor_ref || 'af5fee1bfe6a4005809823a7ca8cc225a610ba8f' }}
         run: |
           set -euo pipefail
           docker build \

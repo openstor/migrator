@@ -100,18 +100,18 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
   post-commit-intent rollback refusal.
 - `Dockerfile.test`, loop-device runner, test driver, and `.github/workflows/e2e.yml`
   against pinned MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and OpenStor
-  `8653d37ae007db17b37779b2c34ffd51d1a6096b` (management listener enabled via `--console-address` and
+  `af5fee1bfe6a4005809823a7ca8cc225a610ba8f` (management listener enabled via `--console-address` and
   `E2E_ADMIN_ENDPOINT`).
 
 The four-node loop-device real-source E2E was executed locally and passed (`check`,
 `convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,
-quota, object lock, mutation, and restart). GitHub Actions loop-device E2E on the refreshed target commit has **passed** ([run 53078340527](https://github.com/openstor/migrator/actions/runs/53078340527), and `Dockerfile.test` built and executed there); release image publish and promote workflows have **passed** ([publish](https://github.com/openstor/migrator/actions/runs/53081712722), [promote](https://github.com/openstor/migrator/actions/runs/53081983110)) for release `RELEASE.2027-01-01T03-15-48Z`; legal/provenance release
+quota, object lock, mutation, and restart). GitHub Actions loop-device E2E **passed** on previous target `8653d37ae007` ([run 53078340527](https://github.com/openstor/migrator/actions/runs/53078340527), and `Dockerfile.test` built and executed there); loop-device E2E on current target `af5fee1bfe6a` is tracked in [status](./docs/status.md); release image publish and promote workflows have **passed** ([publish](https://github.com/openstor/migrator/actions/runs/53081712722), [promote](https://github.com/openstor/migrator/actions/runs/53081983110)) for release `RELEASE.2027-01-01T03-15-48Z`; legal/provenance release
 sign-off is also still required. See [Phase 6 status](./docs/status.md) and
 [provenance](./docs/provenance.md).
 
 - **Target contract pin:** the migrator module pins
-  `github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007` (commit
-  `8653d37ae007`) for the public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
+  `github.com/openstor/openstor v0.0.0-20270101045006-af5fee1bfe6a` (commit
+  `af5fee1bfe6a`) for the public `pkg/osxl`, `pkg/migration`, `pkg/s3/checksum`, and
   `pkg/bucket/object/lock` validation packages. This pin was generated with `go get`
   against `https://proxy.golang.org` using a fresh empty module cache and its module
   checksums verified in `go.sum`.

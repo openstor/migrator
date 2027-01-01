@@ -6,7 +6,7 @@
   },
   "target": {
     "repository": "https://github.com/openstor/openstor",
-    "commit": "8653d37ae007db17b37779b2c34ffd51d1a6096b"
+    "commit": "af5fee1bfe6a4005809823a7ca8cc225a610ba8f"
   },
   "topology": {
     "platform": "linux/amd64",

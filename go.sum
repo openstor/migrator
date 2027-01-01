@@ -79,6 +79,8 @@ github.com/openstor/openstor v0.0.0-20261229105301-dc51e23074e7 h1:lozlAwZch9A9N
 github.com/openstor/openstor v0.0.0-20261229105301-dc51e23074e7/go.mod h1:RcY2lRrNO0jEKb8G0Jh+aiAKn4HyBUqGFtwX+GbgiN0=
 github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007 h1:kKFkjsOmyoFn7d4rzNJx2oDLOdjLiRvW7daw3pC25HA=
 github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007/go.mod h1:RcY2lRrNO0jEKb8G0Jh+aiAKn4HyBUqGFtwX+GbgiN0=
+github.com/openstor/openstor v0.0.0-20270101045006-af5fee1bfe6a h1:yu7TM2FnxOJMAFH7xYWIJgwaMxWiBnQx2wCajZjhU00=
+github.com/openstor/openstor v0.0.0-20270101045006-af5fee1bfe6a/go.mod h1:RcY2lRrNO0jEKb8G0Jh+aiAKn4HyBUqGFtwX+GbgiN0=
 github.com/openstor/openstor-kits v0.0.0-20261229100925-93b7a7183354 h1:dCqaebx9KnFd8YuJF2k5PMFZQnS8tFoz9labKWT7zw8=
 github.com/openstor/openstor-kits v0.0.0-20261229100925-93b7a7183354/go.mod h1:qOnpfpxGNJ/nTQ+t7eVgNQNEc8K+klxy+0fJnhfgiCY=
 github.com/openstor/openstor-sdk/v8 v8.0.0-20261229104359-d9dda230e307 h1:RbFmzcsEhmgoOT2HHNq2LfZlegpkUKHK61y+Bk/auq8=

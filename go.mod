@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/cespare/xxhash/v2 v2.3.0
 	github.com/klauspost/reedsolomon v1.15.0
-	github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007
+	github.com/openstor/openstor v0.0.0-20270101045006-af5fee1bfe6a
 	github.com/openstor/openstor-kits v0.0.0-20261229100925-93b7a7183354
 	github.com/secure-io/sio-go v0.3.1
 	github.com/tinylib/msgp v1.6.5
