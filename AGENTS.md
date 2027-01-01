@@ -79,3 +79,64 @@ If a test was not executed, report it as "not verified", never as "passed".
 3. Source data remains preserved until a validated commit, and rollback boundaries are enforced.
 4. License, provenance, and one-way repository boundaries are verified.
 5. Every claimed test has actually run and unexecuted scenarios are listed explicitly.
+
+
+## 8. Mandatory pre-commit, pin refresh and release CI checklist
+
+Run and record this checklist before every `git commit`, before `git push`, and before pushing any `RELEASE.*` tag or dispatching release workflows. Unexecuted checks are `not verified`, never "passed". All rules come from real `migrator` CI/release failures and traps observed during the Console release.
+
+### 8.1 Failures and traps already observed (never repeat them)
+
+1. **`GOTOOLCHAIN=local` broke `go get` server pin refresh.** With local base Go `1.27.4` and target `go.mod` `go 1.27.5`, `GOTOOLCHAIN=local` failed with `go: go.mod requires go >= 1.27.5 (running go 1.27.4; GOTOOLCHAIN=local)`. Always use `GOTOOLCHAIN=auto` (or an explicit matching toolchain such as `GOTOOLCHAIN=go1.27.5`), never force `local` onto a toolchain older than `go.mod`.
+2. **Default mirror proxy failed on a brand-new commit; fresh `GOMODCACHE` rules were violated by warm-cache assumptions.** `goproxy.cn` returned HTTP/2 `INTERNAL_ERROR` for a server commit pushed minutes earlier, and `GOMODCACHE` pointed at nonexistent temp paths failed `go mod download`. Always `mkdir -p` the directory first, use a freshly created empty `GOMODCACHE` (`mktemp -d`), and fetch/verify with `GOPROXY=https://proxy.golang.org` and `GOSUMDB=sum.golang.org`. Never hand-edit `go.sum` or pseudo-versions, and never reuse another repo's `go.sum` to fill entries.
+3. **`go get` updates both `go.mod` and `go.sum` (including indirect dependencies).** Keeping `go.mod` and reverting half of `go.sum` breaks `-mod=readonly`. Commit the complete `go.mod` and `go.sum` result and verify with `-mod=readonly`.
+4. **Updating only `go.mod` left five other pin locations stale.** Server commit pins also live in `Dockerfile.test`, `test/e2e/sources.json`, `test/e2e/run-e2e.sh`, `.github/workflows/e2e.yml` default `OPENSTOR_REF` fallback literal, and `go.sum` checksums. Editing `go.mod` alone leaves CI E2E (`e2e.yml` push runs use `inputs.openstor_ref || '<literal>'`) building the old server!
+5. **Status docs conflated current pin with historical runs and duplicated text during blind `.replace`.** Documentation updates initially produced duplicated clauses (`release image publish/promote ...`) and risked overwriting the initial historical run's target commit (`5de4f9c...`). Historical run entries describing a past execution must keep the commit actually tested in that past run; only current-pin statements change. Always read modified paragraphs after scripted replacement and run tests before pushing. Never mark a CI run or local loop-device run "passed" before it actually ran (report local loop execution `not verified` when non-root; cite exact GitHub Actions run IDs/URLs once completed `success`).
+
+### 8.2 Mandatory pre-commit and pre-push commands
+
+Run from repository root and require all to pass with clean `git status --porcelain` before pushing:
+
+```sh
+# 1. Go vet, formatting, tests (CI go.yml runs go test ./... and go vet ./... with go.mod toolchain)
+GOWORK=off go vet ./...
+GOWORK=off go test -short -count=1 -mod=readonly ./...
+test -z "$(gofmt -l $(git ls-files '*.go'))" || { gofmt -l $(git ls-files '*.go'); false; }
+bash -n test/e2e/run-e2e.sh
+
+# 2. Python release/preflight tests and one-way boundary check (use existing default TMPDIR)
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts -p 'test_*.py'
+bash scripts/check-boundary.sh
+```
+
+Run full `GOWORK=off go test -mod=readonly ./...` before release pins and non-trivial changes. Use default existing `/tmp` `TMPDIR` for Python tests (or `mkdir -p` any custom `TMPDIR` first). Use `PYTHONDONTWRITEBYTECODE=1` and `python3 -B` so `scripts/__pycache__` is never generated; if untracked `.pyc` already exist, remove only files listed by `git ls-files --others` (never delete or `git checkout` tracked files). Stage all changed/untracked source, config, and test files before committing (`git status --porcelain` clean after commit).
+
+### 8.3 Server pin refresh procedure (all locations together)
+
+When bumping the pinned `github.com/openstor/openstor` server commit:
+
+1. Fetch the exact pushed server commit (the commit must already exist on `github.com/openstor/openstor`; verify `git ls-remote` or `gh api repos/openstor/openstor/commits/<sha>`).
+2. Run in a temp workspace or with `GOWORK=off`, `GOTOOLCHAIN=auto` (or explicit version matching `go.mod`), `GOPROXY=https://proxy.golang.org`, `GOSUMDB=sum.golang.org`, and fresh `GOMODCACHE` and `GOCACHE` temp dirs:
+   `go get github.com/openstor/openstor@<full-40-hex-sha>` followed by `go mod download`.
+   Confirm `go list -m -f '{{.Version}}' github.com/openstor/openstor` is the generated pseudo-version `v0.0.0-<timestamp>-<12-hex-sha>` whose suffix matches the target commit — never fabricate pseudo-versions. Remove temp cache dirs after verification.
+3. Synchronize all five pin-holding files plus `go.sum` and verify none still contains the previous commit outside deliberate historical records:
+   - `go.mod` (module pseudo-version) and `go.sum`
+   - `Dockerfile.test`: `ARG OPENSTOR_REF=<40-hex>`
+   - `test/e2e/sources.json`: `target.commit` (`"<40-hex>"`)
+   - `test/e2e/run-e2e.sh`: `target_commit="<40-hex>"` (written to `summary.txt`)
+   - `.github/workflows/e2e.yml`: default fallback literal inside `${{ inputs.openstor_ref || '<40-hex>' }}`
+   Verify with: `grep -rn "<old-40-hex>" go.mod Dockerfile.test test/e2e/sources.json test/e2e/run-e2e.sh .github/workflows/e2e.yml` (expected: no matches).
+4. Update active pin statements in `README.md`, `README_zh_CN.md`, `docs/specs/2026-12-25-openstor-migrator-spec.md`, `docs/status.md`, and `docs/zh_CN/status.md` in the same commit — preserving historical run bullets that explicitly describe an earlier run against its original commit — and keep EN/ZH paired files semantically identical. Ensure `test/e2e` Admin operations talk to the management listener (`--console-address` with TLS via `--console-certs-dir`), never the S3 listener (see `openstor/AGENTS.md` §11).
+5. After pushing to `main`, watch `go.yml`, `release-checks.yml`, and `e2e.yml` (real-source loop E2E builds target server from the 40-hex pin and tests all real source archives) on `event=push` for that exact commit until `completed`/`success`. Update status docs with the real run IDs/URLs in a follow-up commit and watch its CI green as well.
+
+### 8.4 Release chain and tag-trigger rules
+
+- `migrator` differs from `openstor` and `openstor-cli`: `migrator` `.github/workflows/release.yml` triggers on **`push` of tag `RELEASE.*`** or `workflow_dispatch` with an existing tag (`prepare` fails if the tag does not exist). Always release by creating the git tag locally on the pushed `origin/main` commit and pushing it with git (`git push origin refs/tags/<tag>` — use `git -c credential.helper='!gh auth git-credential' push origin refs/tags/<tag>` when HTTPS credential helper is not configured). Never create the tag via REST `POST git/refs` or `gh api` with a token and expect `release.yml` `push: tags` to trigger — GitHub does not emit Actions `push` events for token-created tag refs. If `workflow_dispatch` of `release.yml` is used, the tag must already exist as a pushed git tag and `tag` input must match it.
+- Before pushing a tag, run `PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/release-preflight.py <tag>` (non-existing tag mode: verifies clean tree, `HEAD == origin/main`, tag unused, non-empty `RELEASE_NOTES.md`, SDK/kits pinned by pseudo-versions, no `replace` directives) and confirm all three required `push` workflows on exact tag `head_sha` are `completed`/`success`:
+  - `go.yml`, `e2e.yml`, `release-checks.yml` with `event=push` and `branch=main` (enforced by `release.yml` `prepare` job — tagging before `e2e.yml` finishes on a docs follow-up commit fails `prepare`).
+- Tag format is `RELEASE.YYYY-MM-DDTHH-MM-SSZ`, GitHub release title equals tag exactly, and images go only to `ghcr.io/openstor/migrator:<tag>` (plus `:latest` only at promotion). Tags are immutable — never move, delete, or reuse a failed tag.
+- Chain order (each watched to `completed`/`success` before starting next):
+  1. Tag push -> `release.yml` (builds, verifies, creates draft release, publishes tag-scoped GHCR image).
+  2. `publish-release.yml` with `tag` -> publishes non-draft GitHub release with title `== tag`.
+  3. `promote-release.yml` with `tag` -> promotes `:latest` and verifies image digests.
+- Post-promotion verification: GitHub release `name == tag`, `draft == false`, `prerelease == false`, `/repos/openstor/migrator/releases/latest` `tag_name == tag`, and GHCR `Docker-Content-Digest` for `ghcr.io/openstor/migrator:<tag>` and `:latest` both equal `release-manifest.json` `images` digest. Keep human/legal provenance sign-off items honestly documented — never claim human legal sign-off that was not given.
