@@ -105,7 +105,7 @@ The initial supported matrix and real-source loop-device E2E harness are impleme
 
 The four-node loop-device real-source E2E was executed locally and passed (`check`,
 `convert`, `verify`, OpenStor readback, IAM/service accounts, Webhook notification,
-quota, object lock, mutation, and restart). GitHub Actions E2E execution on this refreshed target commit is recorded below once CI completes; container/release image workflows have not been executed yet; legal/provenance release
+quota, object lock, mutation, and restart). GitHub Actions loop-device E2E on the refreshed target commit has **passed** ([run 53078340527](https://github.com/openstor/migrator/actions/runs/53078340527), and `Dockerfile.test` built and executed there); release image publish/promote workflows have not been executed yet; container/release image workflows have not been executed yet; legal/provenance release
 sign-off is also still required. See [Phase 6 status](./docs/status.md) and
 [provenance](./docs/provenance.md).
 

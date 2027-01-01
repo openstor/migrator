@@ -27,7 +27,7 @@
 - 尚未针对现代目标固定版本重新运行真实源 MinIO 端到端测试，也未覆盖真实源对象携带 `x-minio-internal-crc` 或精确版本化现代状态/event-hold 键的场景。这些映射与拒绝仅由合成转换夹具及目标公开编解码器测试覆盖；真实源场景仍未验证。
 - 目标 `go.mod` 固定版本刷新（`v0.0.0-20270101021057-8653d37ae007`）与全新模块缓存下公共 Go 模块代理可用性：**已验证**。
 - 目标 pin 位置（`go.mod`、`Dockerfile.test` `OPENSTOR_REF`、`test/e2e/sources.json` `target.commit`、`run-e2e.sh` `target_commit`、`.github/workflows/e2e.yml` 默认 `OPENSTOR_REF`）均已刷新到 `8653d37ae007db17b37779b2c34ffd51d1a6096b`。
-- 刷新目标提交与连接管理监听器（`--console-address`、`E2E_ADMIN_ENDPOINT`）的 GitHub Actions `.github/workflows/e2e.yml` Loop Device E2E：执行结果与运行链接将在 CI 完成后由后续提交记录（本环境非 root 无 loop 权限，本地未跑 Loop Device E2E）。
+- 刷新目标提交上的 GitHub Actions `.github/workflows/e2e.yml` Loop Device E2E：**已在 CI 验证通过**（运行 [https://github.com/openstor/migrator/actions/runs/53078340527](https://github.com/openstor/migrator/actions/runs/53078340527)，migrator 提交 `c937ce563c39dd0cd8f2fb162b7bcd17a1999835`，目标提交 `8653d37ae007db17b37779b2c34ffd51d1a6096b`），该运行同时在 GitHub Actions 中构建并执行了 `Dockerfile.test` 镜像。管理监听器接线（`--console-address` 与 `E2E_ADMIN_ENDPOINT`/`adminHost`）已随该运行执行。本环境非 root 未在本地执行 Loop Device，以上 GitHub Actions 运行为实际执行证据。
 - 容器镜像构建（`Dockerfile`、`Dockerfile.ci`）与 canary/release/publish/promote 工作流尚未在 GitHub Actions 或 Docker 中执行；发布/镜像辅助脚本与配置约束已通过 `python3 -m unittest discover -s scripts -p 'test_release_*.py' -v` 离线验证。
 - SBOM 生成以及完整发布制品/许可证/容器隔离检查尚未自动化。
 - 公开发布或兼容性声明前仍需完成法务/来源签核。
