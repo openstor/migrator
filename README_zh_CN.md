@@ -54,7 +54,7 @@ OpenStor Migrator 是一个独立运行的迁移工具，用于把受支持的 M
 - 事务 CLI：`check`、`convert`、`verify`、`recover`、`rollback`，包含源数据保留备份、持久日志、分阶段提交、指纹重校验，以及在进入提交意图（commit intent）后拒绝回滚。
 - `Dockerfile.test`、Loop Device 编排、测试驱动与 `.github/workflows/e2e.yml`，固定 MinIO `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` 与 OpenStor `8653d37ae007db17b37779b2c34ffd51d1a6096b`（通过 `--console-address` 与 `E2E_ADMIN_ENDPOINT` 启用并连接管理监听器）。
 
-四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。刷新目标提交上的 GitHub Actions Loop Device E2E 已**通过**（[运行 53078340527](https://github.com/openstor/migrator/actions/runs/53078340527)，`Dockerfile.test` 已在该运行中构建执行），发布镜像的 publish/promote 工作流尚未执行；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
+四节点 Loop Device 真实源端到端测试已在本地执行并通过（check、convert、verify、OpenStor 回读、IAM/服务账号、Webhook 通知、quota、object lock、变更与重启）。刷新目标提交上的 GitHub Actions Loop Device E2E 已**通过**（[运行 53078340527](https://github.com/openstor/migrator/actions/runs/53078340527)，`Dockerfile.test` 已在该运行中构建执行），发布镜像的 publish 与 promote 工作流已**通过**（[publish](https://github.com/openstor/migrator/actions/runs/53081712722)、[promote](https://github.com/openstor/migrator/actions/runs/53081983110)，发布版本 `RELEASE.2027-01-01T03-15-48Z`）；法务/来源发布签核仍需完成。详见 [Phase 6 状态](./docs/zh_CN/status.md) 与[来源账本](./docs/provenance.md)。
 
 - **目标契约固定版本：**根模块固定 `github.com/openstor/openstor v0.0.0-20270101021057-8653d37ae007`（提交 `8653d37ae007`），用于上述四个公开包。该目标固定版本已通过公共 Go 模块代理 `https://proxy.golang.org` 在全新空模块缓存下用 `go get` 生成并校验 `go.sum`。
 
